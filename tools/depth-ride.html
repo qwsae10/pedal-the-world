@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Depth glide test</title>
+<style>
+  :root { --bg: #10151b; --panel: rgba(22,29,37,.88); --line: #2c3743; --text: #eef2f6; --dim: #9aa8b6; --accent: #3fb68b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 18px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  button { font: inherit; color: var(--text); background: var(--panel); border: 2px solid var(--line); border-radius: 14px; min-height: 72px; min-width: 72px; padding: 0 16px; cursor: pointer; }
+  button.on { border-color: var(--accent); }
+  .hud { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; z-index: 10; }
+  .speed { display: flex; align-items: center; gap: 8px; background: var(--panel); border-radius: 16px; padding: 6px; }
+  .speed b { min-width: 104px; text-align: center; font-size: 26px; }
+  .tune { display: flex; gap: 10px; flex-wrap: wrap; }
+  .tune[hidden] { display: none; }
+  .place { position: absolute; left: 12px; top: 12px; z-index: 10; background: var(--panel); border-radius: 12px; padding: 10px 14px; max-width: calc(100% - 24px); }
+  .place b { font-size: 22px; }
+  .stats { font: 14px/1.5 ui-monospace, monospace; color: var(--dim); margin-top: 4px; }
+  .credit { position: absolute; right: 8px; bottom: 4px; z-index: 9; font-size: 12px; color: var(--dim); }
+  .status { position: absolute; inset: 0; display: grid; place-items: center; z-index: 20; background: rgba(16,21,27,.94); text-align: center; padding: 24px; transition: opacity .5s; }
+  .status.gone { opacity: 0; pointer-events: none; }
+  .status b { display: block; font-size: 28px; margin-bottom: 8px; }
+  .status span { color: var(--dim); }
+  /* Narrow screens (phones, a slim browser pane): one compact row so the road stays visible. */
+  @media (max-width: 760px) {
+    button { min-height: 46px; min-width: 46px; padding: 0 10px; font-size: 15px; border-radius: 12px; }
+    .hud { gap: 6px; left: 8px; right: 8px; bottom: 8px; }
+    .speed { gap: 4px; padding: 3px; border-radius: 12px; }
+    .speed b { min-width: 64px; font-size: 17px; }
+    .place { left: 8px; top: 8px; padding: 6px 10px; }
+    .place b { font-size: 17px; }
+    .stats { font-size: 12px; }
+  }
+  @media (max-width: 480px) {
+    .place .stats { display: none; }
+    .credit { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="place"><b id="placeName">…</b><div class="stats" id="info" style="color:var(--text)"></div><div class="stats" id="stats"></div></div>
+<div class="hud">
+  <div class="speed"><button id="slower" aria-label="Slower">−</button><b id="speedLabel"></b><button id="faster" aria-label="Faster">+</button></div>
+  <button id="multBtn"></button>
+  <button id="modeBtn"></button>
+  <button id="pauseBtn"></button>
+  <button id="newBtn">🎲 New place</button>
+  <button id="tuneBtn">⚙︎</button>
+  <div class="tune" id="tune" hidden>
+    <button id="heightBtn"></button>
+    <button id="edgeBtn"></button>
+  </div>
+</div>
+<div class="credit">Imagery © Mapillary contributors, CC BY-SA</div>
+<div class="status" id="status"><div><b id="statusTitle">Finding a random place…</b><span id="statusText"></span></div></div>
+
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.169.0/build/three.module.js';
+import * as config from '../src/config.js';
+import { decodeTile, tileFor } from './mvt.js';
+import { randomPlace, featureToPoint, tracksFromPoints } from './mlyProbeCore.js';
+import { enu, rodrigues, rotationFromHeading, gridRays, proxyDepths, fitAiDepths, buildMesh, smooth } from './depthRideCore.js';
+
+const TRANSFORMERS_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
+const DEPTH_MODEL = 'onnx-community/depth-anything-v2-small';
+const params = new URLSearchParams(location.search);
+const token = params.get('token') || config.MAPILLARY_TOKEN || '';
+
+const WINDOW = +params.get('n') || 80; // photos per ride
+const GRID_W = 128;              // mesh vertices across each photo
+const LOOK_AHEAD_M = 12;         // camera looks at the path this far ahead (smooths steering)
+const FOV_ZOOM = 0.8;            // slightly narrower than the photo so its edges stay off screen
+const BLEND_START = 0.15, BLEND_END = 0.85; // crossfade over this part of each gap
+const MODES = ['ai', 'simple', 'flat'];
+const MODE_LABEL = { ai: 'Depth: AI', simple: 'Depth: simple', flat: 'Depth: none' };
+const MODE_SHORT = { ai: 'AI', simple: 'Simple', flat: 'None' };
+const tiny = window.matchMedia('(max-width: 480px)');
+const HEIGHTS = [1.3, 1.6, 2.0, 2.5];
+const MULTS = [1, 2, 3, 5];
+
+let speedKmh = Math.round((config.SIM_DEFAULT_SPEED_MPS || 5.5) * 3.6);
+let mult = 1;
+let mode = 'ai';
+let camHeight = 1.6;
+let softEdges = true;   // stretched object edges get low weight in the blend
+let paused = false;
+
+const $ = (id) => document.getElementById(id);
+function status(title, text = '') { $('statusTitle').textContent = title; $('statusText').textContent = text; $('status').classList.remove('gone'); }
+const hideStatus = () => $('status').classList.add('gone');
+
+// ---------- picking a track ----------
+async function loadTilePoints(lat, lng) {
+  const t = tileFor(lat, lng, 14);
+  const r = await fetch(`https://tiles.mapillary.com/maps/vtp/mly1_public/2/14/${t.x}/${t.y}?access_token=${encodeURIComponent(token)}`);
+  if (!r.ok) throw new Error(`tile HTTP ${r.status}`);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  return ((buf.length ? decodeTile(buf, 14, t.x, t.y) : {}).image || []).map(featureToPoint).filter(Boolean);
+}
+
+/** Flat, forward-facing, dense tracks long enough for a ride window. */
+function goodForDepth(t) {
+  const s = t.stats;
+  return s.panoShare < 0.2 && s.forwardShare >= 0.85 && s.medianSpacingM >= 2 && s.medianSpacingM <= 9 && t.points.length >= WINDOW;
+}
+
+const FIELDS = 'id,thumb_1024_url,computed_geometry,computed_altitude,computed_rotation,computed_compass_angle,camera_parameters,camera_type,width,height,captured_at';
+async function imageDetails(ids) {
+  const out = new Array(ids.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < ids.length) {
+      const i = next++;
+      try {
+        const r = await fetch(`https://graph.mapillary.com/${ids[i]}?fields=${FIELDS}&access_token=${encodeURIComponent(token)}`);
+        out[i] = r.ok ? await r.json() : null;
+      } catch { out[i] = null; }
+      status('Loading photos…', `Camera poses ${out.filter(Boolean).length}/${ids.length}`);
+    }
+  }));
+  return out;
+}
+
+async function pickRide() {
+  for (let attempt = 1; attempt <= 12; attempt++) {
+    const p = randomPlace(Math.random);
+    status('Finding a random place…', `Trying ${p.name} (${attempt}/12)`);
+    let tracks;
+    try { tracks = tracksFromPoints(await loadTilePoints(p.lat, p.lng)); } catch (e) { console.warn(e); continue; }
+    const good = tracks.filter(goodForDepth);
+    if (!good.length) continue;
+    const t = good[Math.floor(Math.random() * Math.min(4, good.length))];
+    const start = Math.floor(Math.random() * (t.points.length - WINDOW + 1));
+    const ids = t.points.slice(start, start + WINDOW).map((q) => q.id);
+    const details = (await imageDetails(ids)).filter((d) => d && d.thumb_1024_url && d.camera_type === 'perspective'
+      && d.computed_geometry && Array.isArray(d.camera_parameters) && d.width && d.height);
+    if (details.length < WINDOW * 0.7) continue;
+    return { place: p, details };
+  }
+  throw new Error('No suitable track found after 12 tries.');
+}
+
+// ---------- building the scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+document.body.prepend(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 600);
+camera.up.set(0, 0, 1);
+const scene = new THREE.Scene();
+const rtOpts = { depthBuffer: true, type: THREE.UnsignedByteType };
+let rtA = new THREE.WebGLRenderTarget(1, 1, rtOpts), rtB = new THREE.WebGLRenderTarget(1, 1, rtOpts);
+
+const compositeMat = new THREE.ShaderMaterial({
+  uniforms: { tA: { value: null }, tB: { value: null }, w: { value: 0 }, bg: { value: new THREE.Color(0x10151b) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tA, tB; uniform float w; uniform vec3 bg; varying vec2 vUv;
+    void main(){
+      vec4 a = texture2D(tA, vUv), b = texture2D(tB, vUv);
+      float wa = a.a * (1.0 - w), wb = b.a * w;
+      vec3 c;
+      if (wa + wb > 1e-3) c = (a.rgb * wa + b.rgb * wb) / (wa + wb);
+      else if (a.a + b.a > 1e-3) c = (a.rgb * a.a + b.rgb * b.a) / (a.a + b.a);
+      else c = bg;
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const compositeScene = new THREE.Scene();
+compositeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), compositeMat));
+const compositeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  const pr = renderer.getPixelRatio();
+  rtA.setSize(Math.round(w * pr), Math.round(h * pr));
+  rtB.setSize(Math.round(w * pr), Math.round(h * pr));
+  camera.aspect = w / h;
+  updateFov();
+}
+window.addEventListener('resize', () => { resize(); renderHud(); });
+
+/** Photo colour, with the vertex confidence written to alpha for the blend. */
+function photoMaterial(tex) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex } },
+    vertexShader: 'attribute float conf; varying vec2 vUv; varying float vConf; void main(){ vUv = uv; vConf = conf; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying float vConf; void main(){ gl_FragColor = vec4(texture2D(map, vUv).rgb, vConf); }',
+    side: THREE.DoubleSide,
+    transparent: false,
+  });
+}
+
+/** One photo: pose, grid, depths, texture and mesh. */
+let shots = [];
+let cum = [0];
+let total = 1;
+let curve = null;
+let medianFocal = 0.8, imgW = 4, imgH = 3;
+
+function updateFov() {
+  const m = Math.max(imgW, imgH);
+  const hf = 2 * Math.atan((imgW / m) / 2 / medianFocal);
+  const vf = 2 * Math.atan((imgH / m) / 2 / medianFocal);
+  const vfFit = 2 * Math.atan(Math.tan(hf / 2) / camera.aspect);
+  camera.fov = THREE.MathUtils.radToDeg(Math.min(vf, vfFit)) * FOV_ZOOM;
+  camera.updateProjectionMatrix();
+}
+
+function depthsFor(s) {
+  if (mode === 'flat') return s.flat;
+  if (mode === 'ai' && s.ai) return s.ai;
+  return s.proxy;
+}
+
+function rebuildMesh(s) {
+  const d = depthsFor(s);
+  const m = buildMesh(s.R, s.C, s.grid, d, s.gw, s.gh);
+  if (!softEdges || mode === 'flat') m.conf.fill(1);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
+  g.setAttribute('conf', new THREE.BufferAttribute(m.conf, 1));
+  g.setIndex(new THREE.BufferAttribute(m.indices, 1));
+  if (s.mesh.geometry) s.mesh.geometry.dispose();
+  s.mesh.geometry = g;
+  s.usingAi = d === s.ai;
+}
+function rebuildAll() {
+  for (const s of shots) {
+    s.proxy = proxyDepths(s.R, s.grid, { camHeight });
+    if (s.disp) s.ai = fitAiDepths(s.R, s.grid, s.disp.data, s.disp.w, s.disp.h, { camHeight }).depths;
+    rebuildMesh(s);
+  }
+}
+
+async function buildScene(details) {
+  const first = details[0];
+  const alts = smooth(details.map((d) => (typeof d.computed_altitude === 'number' ? d.computed_altitude : 0)), 4);
+  const ref = { lat: first.computed_geometry.coordinates[1], lng: first.computed_geometry.coordinates[0], alt: alts[0] };
+  const focals = details.map((d) => d.camera_parameters[0]).sort((a, b) => a - b);
+  medianFocal = focals[focals.length >> 1];
+  imgW = first.width; imgH = first.height;
+
+  const loader = new THREE.TextureLoader();
+  loader.setCrossOrigin('anonymous');
+  let loaded = 0;
+  shots = await Promise.all(details.map(async (d, i) => {
+    const [lng, lat] = d.computed_geometry.coordinates;
+    const R = Array.isArray(d.computed_rotation) ? rodrigues(d.computed_rotation) : rotationFromHeading(d.computed_compass_angle || 0);
+    const C = enu(lat, lng, alts[i], ref);
+    const gw = GRID_W, gh = Math.max(8, Math.round(GRID_W * d.height / d.width));
+    const grid = gridRays(gw, gh, d.width, d.height, d.camera_parameters[0]);
+    const tex = await loader.loadAsync(d.thumb_1024_url);
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    status('Loading photos…', `Photos ${++loaded}/${details.length}`);
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), photoMaterial(tex));
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return {
+      id: d.id, url: d.thumb_1024_url, R, C, gw, gh, grid, mesh,
+      proxy: proxyDepths(R, grid, { camHeight }),
+      flat: new Float32Array(gw * gh).fill(30),
+      ai: null, disp: null, usingAi: false, capturedAt: d.captured_at,
+    };
+  }));
+  for (const s of shots) rebuildMesh(s);
+
+  // Path: cumulative distance between photo centres; the camera follows a
+  // smoothed curve through them so small pose wobbles do not shake the view.
+  cum = [0];
+  for (let i = 1; i < shots.length; i++) {
+    const a = shots[i - 1].C, b = shots[i].C;
+    cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+  }
+  total = cum[cum.length - 1];
+  const sm = (k) => smooth(shots.map((s) => s.C[k]), 2);
+  const xs = sm(0), ys = sm(1), zs = sm(2);
+  curve = new THREE.CatmullRomCurve3(shots.map((_, i) => new THREE.Vector3(xs[i], ys[i], zs[i])), false, 'centripetal');
+  resize();
+}
+
+// ---------- AI depth in the background ----------
+let aiDevice = '';
+let aiDone = 0;
+let aiError = '';
+async function runAiDepth() {
+  try {
+    const T = await import(TRANSFORMERS_URL);
+    let estimator;
+    const wantGpu = !!navigator.gpu;
+    try {
+      aiDevice = wantGpu ? 'webgpu' : 'wasm';
+      estimator = await T.pipeline('depth-estimation', DEPTH_MODEL, { device: aiDevice, dtype: wantGpu ? 'fp16' : 'q8' });
+    } catch (e) {
+      console.warn('depth model on', aiDevice, 'failed, trying wasm', e);
+      aiDevice = 'wasm';
+      estimator = await T.pipeline('depth-estimation', DEPTH_MODEL, { device: 'wasm', dtype: 'q8' });
+    }
+    // Start with the photos just ahead of the rider, then wrap around.
+    const order = shots.map((_, i) => i).sort((a, b) => ((a - curIndex + shots.length) % shots.length) - ((b - curIndex + shots.length) % shots.length));
+    for (const i of order) {
+      const s = shots[i];
+      const t0 = performance.now();
+      const out = await estimator(s.url);
+      const pd = out.predicted_depth;
+      const dims = pd.dims;
+      s.disp = { data: pd.data, h: dims[dims.length - 2], w: dims[dims.length - 1] };
+      const fit = fitAiDepths(s.R, s.grid, s.disp.data, s.disp.w, s.disp.h, { camHeight });
+      s.ai = fit.depths;
+      s.fit = fit;
+      if (mode === 'ai') rebuildMesh(s);
+      aiDone++;
+      lastAiMs = performance.now() - t0;
+    }
+  } catch (e) {
+    aiError = String(e && e.message || e).slice(0, 80);
+    console.error(e);
+  }
+}
+let lastAiMs = 0;
+
+// ---------- riding ----------
+let travel = 0;
+let curIndex = 0;
+const tmpP = new THREE.Vector3(), tmpL = new THREE.Vector3(), tmpT = new THREE.Vector3();
+const smoothstep = (x) => x * x * (3 - 2 * x);
+
+function placeCamera() {
+  const u = Math.min(1, travel / total);
+  curve.getPointAt(u, tmpP);
+  const ahead = travel + LOOK_AHEAD_M;
+  if (ahead <= total) curve.getPointAt(ahead / total, tmpL);
+  else { curve.getTangentAt(1, tmpT); curve.getPointAt(1, tmpL).addScaledVector(tmpT, ahead - total); }
+  tmpL.z = tmpP.z; // keep the horizon level
+  camera.position.copy(tmpP);
+  camera.lookAt(tmpL);
+}
+
+let lastT = performance.now(), frames = 0, fps = 0, fpsT = lastT;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - lastT) / 1000);
+  lastT = now;
+  frames++;
+  if (now - fpsT >= 1000) { fps = Math.round(frames * 1000 / (now - fpsT)); frames = 0; fpsT = now; renderStats(); }
+  if (!curve) return;
+
+  if (!paused) travel += (speedKmh / 3.6) * mult * dt;
+  if (travel >= total) travel = 0; // loop the ride for now
+
+  let i = curIndex;
+  while (i < cum.length - 2 && cum[i + 1] <= travel) i++;
+  while (i > 0 && cum[i] > travel) i--;
+  curIndex = i;
+  const gap = Math.max(1e-6, cum[i + 1] - cum[i]);
+  const p = (travel - cum[i]) / gap;
+  const w = smoothstep(Math.min(1, Math.max(0, (p - BLEND_START) / (BLEND_END - BLEND_START))));
+
+  placeCamera();
+  const A = shots[i].mesh, B = shots[i + 1].mesh;
+  renderer.setClearColor(0x000000, 0);
+  A.visible = true; renderer.setRenderTarget(rtA); renderer.clear(); renderer.render(scene, camera); A.visible = false;
+  B.visible = true; renderer.setRenderTarget(rtB); renderer.clear(); renderer.render(scene, camera); B.visible = false;
+  renderer.setRenderTarget(null);
+  compositeMat.uniforms.tA.value = rtA.texture;
+  compositeMat.uniforms.tB.value = rtB.texture;
+  compositeMat.uniforms.w.value = w;
+  renderer.render(compositeScene, compositeCam);
+}
+
+// ---------- HUD ----------
+let placeName = '';
+function renderStats() {
+  if (!shots.length) return;
+  const ai = aiError ? `AI failed: ${aiError}` : `AI depth ${aiDone}/${shots.length}${aiDevice ? ' on ' + aiDevice : ''}${lastAiMs ? ` (${Math.round(lastAiMs)} ms each)` : ''}`;
+  const cur = shots[curIndex];
+  $('stats').innerHTML = `${fps} fps · photo ${curIndex + 1}/${shots.length} · ${Math.round(travel)}/${Math.round(total)} m<br>${ai}`
+    + `${mode === 'ai' && cur && !cur.usingAi ? ' · this photo: simple until AI is ready' : ''}`;
+}
+function renderHud() {
+  const t = tiny.matches;
+  $('speedLabel').textContent = t ? `${speedKmh}` : `${speedKmh} km/h`;
+  $('multBtn').textContent = t ? `×${mult}` : `Travel ×${mult}`;
+  $('modeBtn').textContent = t ? MODE_SHORT[mode] : MODE_LABEL[mode];
+  $('pauseBtn').textContent = t ? (paused ? '▶' : '⏸') : (paused ? '▶ Go' : '⏸ Pause');
+  $('newBtn').textContent = t ? '🎲' : '🎲 New place';
+  $('heightBtn').textContent = `Camera ${camHeight} m up`;
+  $('edgeBtn').textContent = softEdges ? 'Edges: soft' : 'Edges: stretch';
+}
+const cycle = (list, v) => list[(list.indexOf(v) + 1) % list.length];
+$('slower').onclick = () => { speedKmh = Math.max(0, speedKmh - 2); renderHud(); };
+$('faster').onclick = () => { speedKmh = Math.min(45, speedKmh + 2); renderHud(); };
+$('multBtn').onclick = () => { mult = cycle(MULTS, mult); renderHud(); };
+$('modeBtn').onclick = () => { mode = cycle(MODES, mode); shots.forEach(rebuildMesh); renderHud(); };
+$('pauseBtn').onclick = () => { paused = !paused; renderHud(); };
+$('newBtn').onclick = () => {
+  // Fresh URL each time so the browser never serves a stale copy of the page.
+  const q = new URLSearchParams(location.search);
+  q.set('r', Date.now().toString(36));
+  location.replace(`${location.pathname}?${q}`);
+};
+$('tuneBtn').onclick = () => { $('tune').hidden = !$('tune').hidden; };
+$('heightBtn').onclick = () => { camHeight = cycle(HEIGHTS, camHeight); rebuildAll(); renderHud(); };
+$('edgeBtn').onclick = () => { softEdges = !softEdges; shots.forEach(rebuildMesh); renderHud(); };
+
+window.__glide = {
+  get shots() { return shots; }, get travel() { return travel; }, get total() { return total; }, get cum() { return cum; },
+  get aiDone() { return aiDone; }, renderer, camera,
+  setTravel(m) { travel = m; }, setPaused(p) { paused = p; renderHud(); },
+  setMode(m) { mode = m; shots.forEach(rebuildMesh); renderHud(); },
+};
+
+async function main() {
+  if (!token) { status('No Mapillary token', 'Set MAPILLARY_TOKEN in src/config.js.'); return; }
+  renderHud();
+  requestAnimationFrame(frame);
+  try {
+    const { place, details } = await pickRide();
+    placeName = place.name;
+    status('Loading photos…', `${details.length} photos near ${place.name}`);
+    await buildScene(details);
+    $('placeName').textContent = placeName;
+    const yr = shots[0].capturedAt ? new Date(shots[0].capturedAt).getFullYear() : '?';
+    $('info').textContent = `${yr} · ${shots.length} photos · ${Math.round(total)} m, looping`;
+    hideStatus();
+    runAiDepth();
+  } catch (e) {
+    console.error(e);
+    status('Could not start', e.message + ' Tap 🎲 New place to try again.');
+  }
+}
+main();
+</script>
+</body>
+</html>
