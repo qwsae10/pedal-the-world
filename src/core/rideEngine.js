@@ -152,6 +152,7 @@ export function createRideEngine({ provider, config = {} }) {
       nextHeading: pick ? normalizeDeg(pick.heading) : null,
       stepLengthM,
       stepProgress,
+      pendingM: pending,
       elapsedMs,
       turnOptions,
       chosenTurnId: turnOptions.some((o) => o.id === chosenTurnId) ? chosenTurnId : null,

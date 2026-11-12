@@ -67,6 +67,8 @@
  * @property {number|null} stepLengthM  metres from pano to nextPanoId; null until
  *                                      the next panorama has been fetched
  * @property {number} stepProgress    0..1, how far along the current step
+ * @property {number} pendingM        metres travelled past `pano` and not yet spent
+ *                                    on a move (known even while stepLengthM is null)
  * @property {number} elapsedMs       time since the ride started, paused time excluded
  * @property {TurnOption[]} turnOptions  ways forward at the upcoming step; empty
  *                                       or length 1 when there is no real choice
@@ -88,6 +90,62 @@
  * @property {(multiplier: number) => void} setMultiplier
  *   Scales movement through the world from now on. distanceM, speedMps and
  *   elapsedMs stay real; travelM and panorama movement are multiplied.
+ */
+
+/**
+ * Glide planner (src/core/glide.js): decides, frame by frame, what the two
+ * stacked panorama layers show so that forward motion never stops. Pure logic:
+ * the Street View view feeds it ride states, load results and the clock, and
+ * applies the GlideFrame it returns. Slots are the two layers, numbered 0 and 1.
+ *
+ * @typedef {Object} Glide
+ * @property {(state: RideState, nowMs: number, opts?: {snap?: boolean}) => void} onState
+ *   Feed every ride state. snap = this is a new place: show it without a fade.
+ * @property {(slot: number, panoId: string, nowMs: number) => void} setStatusOk
+ *   The view reports that the panorama it loaded into a slot answered OK.
+ *   Ignored unless panoId is what the planner last asked that slot to load.
+ * @property {(paused: boolean, nowMs: number) => void} setPaused
+ *   Paused = forward motion freezes. A fade already running still finishes.
+ * @property {(nowMs: number, input?: GlideInput) => GlideFrame} frame
+ *   Call once per animation frame. Advances motion and fades to nowMs.
+ */
+
+/**
+ * @typedef {Object} GlideInput
+ * @property {number} [lookOffsetDeg]   how far the rider's view is turned away
+ *                                      from the travel direction, -180..180 (default 0)
+ * @property {boolean} [reducedMotion]  true = no zoom motion and no fades
+ */
+
+/**
+ * @typedef {Object} GlideFrame
+ * @property {GlideLoad[]} loads     panoramas to start loading now (usually empty).
+ *                                   Each is reported once, on the frame it is decided.
+ * @property {number} front          slot of the main layer: fully opaque, receives touches
+ * @property {number} top            slot drawn above the other: the layer fading in
+ *                                   during a fade, otherwise the same as front
+ * @property {GlideLayer[]} layers   one per slot, indexed by slot
+ * @property {number|null} heading   direction of travel the camera should face, or
+ *                                   null before the first state
+ * @property {boolean} swapped       front changed on this frame
+ * @property {boolean} snap          front changed on this frame because of a snap:
+ *                                   the view should face `heading` at once, level
+ * @property {boolean} fading        a crossfade is in progress
+ */
+
+/**
+ * @typedef {Object} GlideLoad
+ * @property {number} slot
+ * @property {string} panoId
+ * @property {number} heading   direction the camera will face when this is shown
+ */
+
+/**
+ * @typedef {Object} GlideLayer
+ * @property {string|null} panoId  panorama the slot holds (or is loading)
+ * @property {number} opacity      0..1; the front layer is always 1
+ * @property {number} scale        magnification relative to the base view, >= 1.
+ *                                 Grows as the rider moves; this is the motion.
  */
 
 /**

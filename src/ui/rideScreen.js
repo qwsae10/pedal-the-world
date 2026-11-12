@@ -400,14 +400,30 @@ export function createRideScreen(ctx, mode, nav) {
   }
 
   // ---- speed ----
+  const STALE_SPEED_MS = 1500;   // a source should emit at least once a second
+  let latestSpeed = 0;
+  let latestSpeedAt = -Infinity;
   const offSpeed = speed.source.onSpeed((v) => {
     const now = performance.now();
+    latestSpeed = v;
+    latestSpeedAt = now;
     if (v > 0.05) zeroSince = null;
     else if (zeroSince === null) zeroSince = now;
     updateHint(now);
     if (phase === 'ended' || phase === 'finished') return;
     engine.tick(v, now).catch(() => {});
   });
+  // Readings arrive only a few times a second. Advancing the engine in between
+  // with the latest one lets it notice an arrival, and reveal the panorama after
+  // it, sooner. The engine integrates speed x time, so extra ticks add nothing.
+  // If the source goes quiet the timer stops too, so a lost sensor does not
+  // carry the ride on at its last speed (the engine treats a long gap as a pause).
+  const engineTimer = setInterval(() => {
+    if (destroyed || phase === 'ended' || phase === 'finished') return;
+    const now = performance.now();
+    if (now - latestSpeedAt > STALE_SPEED_MS) return;
+    engine.tick(latestSpeed, now).catch(() => {});
+  }, config.ENGINE_TICK_MS || 100);
 
   // ---- start ----
   function start() {
@@ -423,6 +439,7 @@ export function createRideScreen(ctx, mode, nav) {
     destroy() {
       destroyed = true;
       clearTimeout(startTimer);
+      clearInterval(engineTimer);
       offSpeed();
       offEngine();
       offGame();

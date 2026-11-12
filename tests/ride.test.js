@@ -427,6 +427,35 @@ test('stepLengthM and stepProgress', async () => {
   assertClose(m.engine.getState().stepProgress, 0.5, 0.01);
 });
 
+test('pendingM: metres past the current pano, known before the step length, reset by a move', async () => {
+  const c = setup(straightRoad(10, 10, 0));
+  c.engine.setMultiplier(2);
+  c.engine.begin(c.byId('p0'), 0);
+  assertEqual(c.engine.getState().pendingM, 0);
+  assertEqual(c.engine.getState().stepLengthM, null); // not fetched yet, pendingM is still there
+  await c.engine.tick(0, 0);
+  await c.engine.tick(2, 1000); // 2 m pedalled, 4 m travelled
+  assertClose(c.engine.getState().pendingM, 4, 1e-9);
+  assertEqual(c.engine.getState().pano.id, 'p0');
+  await c.engine.tick(2, 2000); // 8 m
+  assertClose(c.engine.getState().pendingM, 8, 1e-9);
+  await c.engine.tick(2, 3000); // 12 m: one move, 2 m left over
+  assertEqual(c.engine.getState().pano.id, 'p1');
+  assertClose(c.engine.getState().pendingM, 2, 1e-3);
+  await c.engine.tick(0, 3100); // a later state carries the new step length
+  const s = c.engine.getState();
+  assert(s.stepLengthM > 0, 'step length known');
+  assertClose(s.stepProgress, s.pendingM / s.stepLengthM, 1e-9);
+  c.engine.begin(c.byId('p0'), 0);
+  assertEqual(c.engine.getState().pendingM, 0);
+  const lone = { id: 'x', lat: 0, lng: 0, links: [] };
+  const d = setup([lone]);
+  d.engine.begin(lone);
+  await d.engine.tick(0, 0);
+  await d.engine.tick(5, 1000); // nowhere to go: pending is dropped
+  assertEqual(d.engine.getState().pendingM, 0);
+});
+
 test('high multiplier crosses several panos in one tick, bounded per tick', async () => {
   const c = setup(straightRoad(40, 10, 0));
   c.engine.setMultiplier(5);

@@ -37,7 +37,17 @@ export const LOOK_RECENTER_MS = 4000;        // after dragging the view, drift b
 export const TRAVEL_MULTIPLIERS = [1, 2, 3, 5];
 export const DEFAULT_TRAVEL_MULTIPLIER = 3;
 
-// Motion between panoramas
-export const CROSSFADE_MS = 280;             // blend from one panorama to the next
-export const MOTION_ZOOM_MAX = 0.35;         // zoom-in during a step to suggest forward motion; 0 turns it off
-export const MOTION_ZOOM_CONE_DEG = 35;      // only zoom while looking roughly along the road
+// Motion between panoramas (the glide planner, src/core/glide.js).
+// The picture is magnified steadily as she rides: an object MOTION_REF_DEPTH_M
+// ahead grows as it would in real life. The next panorama fades in just before
+// she reaches it and carries on growing, so the motion never stops.
+export const MOTION_REF_DEPTH_M = 30;        // smaller = stronger sense of speed; 0 turns the motion off
+export const MOTION_MAX_SCALE = 1.8;         // stop magnifying one panorama beyond this (next one is late)
+export const MOTION_ZOOM_CONE_DEG = 35;      // only magnify while looking roughly along the road
+export const CROSSFADE_MS = 280;             // longest blend from one panorama to the next
+export const CROSSFADE_MIN_MS = 110;         // shortest blend, used at high speed
+export const CROSSFADE_STEP_FRACTION = 0.3;  // blend lasts this share of the time between panoramas
+export const PANO_MIN_LOAD_MS = 320;         // a panorama that answered OK is shown no sooner than this after it started loading
+export const PANO_MAX_WAIT_MS = 2500;        // show it anyway after this long
+export const PREDICT_MAX_MS = 400;           // keep moving this long past the last speed reading, then hold
+export const ENGINE_TICK_MS = 100;           // how often the ride engine is advanced between speed readings

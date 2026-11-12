@@ -1,16 +1,17 @@
-// The Street View view: two stacked panoramas (front and back). The back one
-// preloads the next panorama while the front is shown; a move crossfades to it.
-// The camera follows the direction of travel, the rider can look around for a
-// while, and a slow zoom-in during each step suggests forward motion.
+// The Street View view: two stacked panoramas (slots 0 and 1). This file is a
+// thin adapter. The glide planner (src/core/glide.js) owns the timeline: which
+// panorama loads into which slot, which slot is in front, every layer's opacity
+// and magnification, frame by frame. The view applies what the planner returns,
+// follows the direction of travel with the camera, and lets the rider look
+// around for a while.
 import * as config from '../config.js';
+import { createGlide, minZoomForAspect, zoomForScale } from '../core/glide.js';
 
 const EASE_MS = 500;           // roughly how long a turn of the camera takes
 const SETTLE_DEG = 0.25;
-const ZOOM_SMOOTH_MS = 140;    // time constant of the zoom follower
-const ZOOM_EPS = 0.004;        // do not touch the panorama for smaller zoom changes
-const FADE_SLACK_MS = 60;
-const MIN_LOAD_MS = 320;       // a panorama needs at least this long before it is shown
-const MAX_WAIT_MS = 2500;      // show it anyway after this long
+const ZOOM_EPS = 0.002;        // do not touch a panorama for smaller zoom changes
+const POV_EPS = 0.01;          // nor copy a point of view that has not moved
+const BASE_ZOOM_MARGIN = 0.01; // stay just above the floor Google enforces
 
 /** Signed shortest angle from a to b, -180..180. */
 export function shortestDelta(a, b) {
@@ -18,7 +19,6 @@ export function shortestDelta(a, b) {
 }
 
 const norm360 = (h) => ((h % 360) + 360) % 360;
-const smoothstep = (p) => p * p * (3 - 2 * p);
 
 /**
  * @param {typeof google.maps} maps
@@ -41,54 +41,65 @@ export function createStreetView(maps, container) {
     enableCloseButton: false,
   };
   const LOOK_RECENTER_MS = config.LOOK_RECENTER_MS;
-  const CROSSFADE_MS = config.CROSSFADE_MS ?? 280;
-  const ZOOM_MAX = config.MOTION_ZOOM_MAX ?? 0;
-  const ZOOM_CONE = config.MOTION_ZOOM_CONE_DEG ?? 35;
 
-  function makeBuffer(isFront) {
-    const layer = document.createElement('div');
-    layer.className = 'pano-layer';
-    layer.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;';
-    layer.style.opacity = isFront ? '1' : '0';
-    layer.style.zIndex = isFront ? '2' : '1';
-    layer.style.pointerEvents = isFront ? 'auto' : 'none';
-    container.appendChild(layer);
-    const buf = { layer, pano: new maps.StreetViewPanorama(layer, OPTIONS), id: null, zoom: 0, heading: 0, setAt: 0, ok: false, committed: false };
-    maps.event.addListener(buf.pano, 'status_changed', () => {
-      if (buf.pano.getStatus() === 'OK') buf.ok = true;
-    });
-    return buf;
-  }
-  let front = makeBuffer(true);
-  let back = makeBuffer(false);
+  /** @type {import('../contracts.js').Glide} */
+  const glide = createGlide();
+  /** Reused every frame so the loop does not allocate. */
+  const input = { lookOffsetDeg: 0, reducedMotion: false };
 
-  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
-  const reduced = () => !!(reduceMotion && reduceMotion.matches);
-
+  let destroyed = false;
+  let frontSlot = 0;
   let targetHeading = 0;
   let touching = false;
   let lastTouchAt = -Infinity;
   let raf = 0;
   let lastFrame = 0;
-  let destroyed = false;
-  let paused = false;
-  let moveCounter = 0;          // bumped on every swap; stale fade callbacks compare against it
-  let fading = false;
-  let fadeTimer = 0;
-  /** @type {import('../contracts.js').RideState|null} */
-  let lastState = null;
-  let lastStateAt = 0;
-  /** The panorama the ride is at: {id, heading, snap}. */
-  let desired = null;
+  let prevFading = false;
+  let baseZoom = 0;
   const counts = { fade: 0, instant: 0 };
-  let zoomNow = 0;              // smoothed zoom applied to the front
+
+  // Initial styles agree with a frame of {front: 0, top: 0, layers: [{opacity: 1}, {opacity: 0}]}.
+  function makeSlot(index) {
+    const isFront = index === frontSlot;
+    const layer = document.createElement('div');
+    layer.className = 'pano-layer';
+    layer.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;will-change:opacity;';
+    layer.style.opacity = isFront ? '1' : '0';
+    layer.style.zIndex = isFront ? '2' : '1';
+    layer.style.pointerEvents = isFront ? 'auto' : 'none';
+    container.appendChild(layer);
+    const slot = {
+      layer,
+      pano: new maps.StreetViewPanorama(layer, OPTIONS),
+      id: null,                 // panorama last loaded into this slot
+      zoom: NaN,                // last zoom written
+      opacity: isFront ? 1 : 0, // last opacity written
+      z: isFront ? 2 : 1,       // last z-index written
+      povH: NaN,                // last point of view written while not in front
+      povP: NaN,
+      okNow: false,
+    };
+    maps.event.addListener(slot.pano, 'status_changed', () => {
+      if (destroyed || slot.id === null) return;
+      // Report against the id we asked for, not getPano(): if Google ever spells
+      // an id differently, every panorama would otherwise wait PANO_MAX_WAIT_MS.
+      if (slot.pano.getStatus() === 'OK') glide.setStatusOk(index, slot.id, performance.now());
+    });
+    return slot;
+  }
+  const slots = [makeSlot(0), makeSlot(1)];
+
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+  const reduced = () => !!(reduceMotion && reduceMotion.matches);
 
   const noteTouch = () => { lastTouchAt = performance.now(); };
   const down = () => { touching = true; noteTouch(); };
   const move = () => { if (touching) noteTouch(); };
-  const up = () => { touching = false; noteTouch(); };
+  // Only a touch that began on the panorama counts: a tap on a turn arrow or
+  // any other button must not make the camera stop following the road.
+  const up = () => { if (!touching) return; touching = false; noteTouch(); };
   // The container sees events from both panoramas; only the front receives any
-  // because the back layer has pointer-events: none.
+  // because the other layer has pointer-events: none.
   container.addEventListener('pointerdown', down, true);
   container.addEventListener('pointermove', move, true);
   window.addEventListener('pointerup', up, true);
@@ -105,195 +116,187 @@ export function createStreetView(maps, container) {
 
   const lookingAround = (now) => touching || now - lastTouchAt < LOOK_RECENTER_MS;
 
-  function setBufferZoom(buf, z) {
-    buf.zoom = z;
-    if (typeof buf.pano.setZoom === 'function') buf.pano.setZoom(z);
+  function setZoom(slot, z) {
+    slot.zoom = z;
+    slot.pano.setZoom(z);
   }
 
-  /** How far the rider's view is turned away from the road, in degrees. */
-  function lookOffset() {
-    const pov = front.pano.getPov();
-    return pov ? shortestDelta(targetHeading, pov.heading) : 0;
+  /** Points a layer that is not in front the same way as the front one. */
+  function copyPov(slot, h, p) {
+    if (Math.abs(h - slot.povH) < POV_EPS && Math.abs(p - slot.povP) < POV_EPS) return;
+    slot.povH = h;
+    slot.povP = p;
+    slot.pano.setPov({ heading: norm360(h), pitch: p });
   }
 
-  /** Starts loading a panorama into a buffer. `committed` = it will be shown, not just a guess. */
-  function load(buf, id, heading, committed) {
-    buf.pano.setPano(id);
-    buf.id = id;
-    buf.heading = heading;
-    buf.setAt = performance.now();
-    buf.ok = false;
-    buf.committed = committed;
-    const pov = front.pano.getPov() || { pitch: 0 };
-    buf.pano.setPov({ heading: norm360(heading + (buf === front ? 0 : lookOffset())), pitch: pov.pitch || 0 });
-    setBufferZoom(buf, 0);
-  }
-
-  /** Has the buffer had time to draw its panorama? There is no "tiles loaded" event. */
-  function ready(buf, now) {
-    const age = now - buf.setAt;
-    return (buf.ok && age >= MIN_LOAD_MS) || age >= MAX_WAIT_MS;
-  }
-
-  function finishFade(id) {
-    if (id !== moveCounter || destroyed) return;
-    fading = false;
-    fadeTimer = 0;
-    back.layer.style.transition = 'none';
-    back.layer.style.opacity = '0';
-    back.layer.style.zIndex = '1';
-    pump(performance.now());
-  }
-
-  /** Makes the back buffer the front, fading it in over the old one unless `fade` is false. */
-  function swap(fade, snap) {
-    counts[fade ? 'fade' : 'instant']++;
-    // At speed, steps come quicker than a full crossfade: shorten it so the
-    // back buffer is free to load the next pano in time.
-    let fadeMs = CROSSFADE_MS;
-    const st = lastState;
-    const rate = st ? (st.speedMps || 0) * (st.multiplier || 1) : 0;
-    if (st && st.stepLengthM && rate > 0) fadeMs = Math.max(80, Math.min(CROSSFADE_MS, (st.stepLengthM / rate) * 500));
-    const offset = snap ? 0 : lookOffset();
-    const oldPov = front.pano.getPov() || { pitch: 0 };
-    const id = ++moveCounter;
-    if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = 0; }
-    const nf = back;
-    const of = front;
-    targetHeading = nf.heading;
-    nf.pano.setPov({ heading: norm360(nf.heading + offset), pitch: snap ? 0 : (oldPov.pitch || 0) });
-    if (snap) lastTouchAt = -Infinity;
-    setBufferZoom(nf, 0);
-    zoomNow = 0;
-    nf.committed = false;
-    nf.layer.style.pointerEvents = 'auto';
-    of.layer.style.pointerEvents = 'none';
-    nf.layer.style.zIndex = '2';
-    if (fade) {
-      of.layer.style.zIndex = '1';
-      nf.layer.style.transition = 'none';
-      nf.layer.style.opacity = '0';
-      void nf.layer.offsetWidth; // flush so the transition starts from 0
-      nf.layer.style.transition = `opacity ${fadeMs}ms linear`;
-      nf.layer.style.opacity = '1';
-      fading = true;
-      fadeTimer = setTimeout(() => finishFade(id), fadeMs + FADE_SLACK_MS);
-    } else {
-      nf.layer.style.transition = 'none';
-      nf.layer.style.opacity = '1';
-      of.layer.style.transition = 'none';
-      of.layer.style.opacity = '0';
-      of.layer.style.zIndex = '1';
-      fading = false;
-    }
-    front = nf;
-    back = of;
-  }
-
-  /**
-   * Moves the display toward the panorama the ride is at. The front image
-   * always stays up until the back one has had time to draw, so a slow
-   * connection or a fast rider skips panoramas instead of showing black.
-   */
-  function pump(now) {
-    if (destroyed || fading || !desired) return;
-    if (front.id === desired.id) {
-      // Up to date: use the idle buffer to get the next panorama ready.
-      const st = lastState;
-      if (st && st.nextPanoId && back.id !== st.nextPanoId) {
-        load(back, st.nextPanoId, typeof st.nextHeading === 'number' ? st.nextHeading : targetHeading, false);
-      }
-      return;
-    }
-    if (back.id === desired.id) { back.committed = true; back.heading = desired.heading; }
-    if (!back.committed) load(back, desired.id, desired.heading, true);
-    // First image of a ride: nothing to keep on screen, so show it at once.
-    const first = front.id === null;
-    if (first || ready(back, now)) {
-      const snap = desired.snap && back.id === desired.id;
-      swap(!first && !snap && !reduced(), snap);
-      if (snap) desired.snap = false;
-    }
-  }
-
-  function updateZoom(now, dt, pov) {
-    if (paused || !lastState) return;
-    let target = 0;
-    const len = lastState.stepLengthM;
-    if (ZOOM_MAX > 0 && len && !reduced() && !fading
-        && Math.abs(shortestDelta(targetHeading, pov.heading)) <= ZOOM_CONE) {
-      const rate = (lastState.speedMps * (lastState.multiplier || 1)) / len;
-      const p = Math.min(1, Math.max(0, lastState.stepProgress + (rate * (now - lastStateAt)) / 1000));
-      target = ZOOM_MAX * smoothstep(p);
-    }
-    const k = 1 - Math.exp(-dt / ZOOM_SMOOTH_MS);
-    zoomNow += (target - zoomNow) * k;
-    if (Math.abs(zoomNow) < ZOOM_EPS && target === 0) zoomNow = 0;
-    if (Math.abs(zoomNow - front.zoom) > ZOOM_EPS || (zoomNow === 0 && front.zoom !== 0)) {
-      setBufferZoom(front, zoomNow);
-    }
-  }
-
-  function frame(now) {
-    raf = 0;
-    if (destroyed) return;
+  function step(now) {
     const dt = Math.min(100, now - (lastFrame || now));
     lastFrame = now;
+    const isReduced = reduced();
+
+    // 1. Where the front camera points now, and how far that is from the road.
+    let front = slots[frontSlot];
     const pov = front.pano.getPov();
-    if (pov) {
-      if (!lookingAround(performance.now())) {
-        const delta = shortestDelta(pov.heading, targetHeading);
-        if (Math.abs(delta) > SETTLE_DEG || Math.abs(pov.pitch) > SETTLE_DEG) {
-          // Exponential approach: ~95% of the way in EASE_MS.
-          const k = 1 - Math.exp((-3 * dt) / EASE_MS);
-          const h = Math.abs(delta) <= SETTLE_DEG ? targetHeading : pov.heading + delta * k;
-          front.pano.setPov({ heading: norm360(h), pitch: pov.pitch * (1 - k) });
+    let havePov = !!pov && typeof pov.heading === 'number' && isFinite(pov.heading);
+    let h = havePov ? pov.heading : 0;
+    let p = havePov ? pov.pitch || 0 : 0;
+    const look = havePov ? shortestDelta(targetHeading, h) : 0;
+
+    // 2. Ask the planner what this frame shows.
+    input.lookOffsetDeg = look;
+    input.reducedMotion = isReduced;
+    const f = glide.frame(now, input);
+
+    // 3. Start the loads it decided on.
+    const loads = f.loads;
+    if (loads && loads.length) {
+      for (let i = 0; i < loads.length; i++) {
+        const ld = loads[i];
+        const s = slots[ld.slot];
+        if (!s) continue;
+        // Setting the id a panorama already holds raises no status event.
+        const already = s.pano.getPano() === ld.panoId && s.pano.getStatus() === 'OK';
+        s.pano.setPano(ld.panoId);
+        s.id = ld.panoId;
+        const lh = norm360((typeof ld.heading === 'number' ? ld.heading : targetHeading) + look);
+        s.pano.setPov({ heading: lh, pitch: p });
+        s.povH = lh;
+        s.povP = p;
+        // Only the first image of a ride loads into the layer on screen. (A load
+        // into the layer a swap on this same frame is hiding must not move the camera.)
+        if (s === front && f.front === frontSlot) { h = lh; havePov = true; }
+        setZoom(s, baseZoom);
+        s.okNow = already;
+      }
+      for (let i = 0; i < slots.length; i++) {
+        const s = slots[i];
+        if (s.okNow) { s.okNow = false; glide.setStatusOk(i, s.id, now); }
+      }
+    }
+
+    // 4. A new front layer takes over the touches.
+    let fadedIn = prevFading || !!f.fading;
+    if (f.front !== frontSlot && slots[f.front]) {
+      const nf = slots[f.front];
+      if (nf.opacity > 0) fadedIn = true; // it was already on screen, part-way in
+      if (!f.snap) {
+        // Keep the camera where it was (a no-op after a fade, which kept the two aligned).
+        if (havePov) {
+          copyPov(nf, h, p);
+        } else {
+          const np = nf.pano.getPov();
+          if (np && typeof np.heading === 'number' && isFinite(np.heading)) { h = np.heading; p = np.pitch || 0; havePov = true; }
         }
       }
-      updateZoom(now, dt, pov);
+      front.layer.style.pointerEvents = 'none';
+      nf.layer.style.pointerEvents = 'auto';
+      front.povH = NaN;
+      front.povP = NaN;
+      frontSlot = f.front;
+      front = nf;
     }
-    pump(performance.now());
-    schedule();
+    if (f.swapped) counts[!f.snap && fadedIn ? 'fade' : 'instant']++;
+    prevFading = !!f.fading;
+    if (typeof f.heading === 'number' && isFinite(f.heading)) targetHeading = f.heading;
+    if (f.snap) {
+      // A new place: face the road at once, level, and forget any looking around.
+      h = targetHeading;
+      p = 0;
+      havePov = true;
+      front.pano.setPov({ heading: norm360(h), pitch: 0 });
+      lastTouchAt = -Infinity;
+    }
+
+    // 5. Opacity, stacking order and magnification.
+    const layers = f.layers;
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      const layer = layers[i];
+      const o = layer.opacity;
+      if (o !== s.opacity) { s.opacity = o; s.layer.style.opacity = String(o); }
+      const z = i === f.top ? 2 : 1;
+      if (z !== s.z) { s.z = z; s.layer.style.zIndex = z === 2 ? '2' : '1'; }
+      if (o > 0) {
+        const want = zoomForScale(baseZoom, layer.scale);
+        if (!(Math.abs(want - s.zoom) <= ZOOM_EPS)) setZoom(s, want);
+      } else if (s.zoom !== baseZoom) {
+        // Hidden: wait at the base view, the size it will first be shown at.
+        setZoom(s, baseZoom);
+      }
+    }
+
+    // 6. Camera: follow the direction of travel unless the rider is looking around.
+    if (havePov && !lookingAround(now)) {
+      const delta = shortestDelta(h, targetHeading);
+      if (Math.abs(delta) > SETTLE_DEG || Math.abs(p) > SETTLE_DEG) {
+        if (isReduced) {
+          h = targetHeading;
+          p = 0;
+        } else {
+          // Exponential approach: ~95% of the way in EASE_MS.
+          const k = 1 - Math.exp((-3 * dt) / EASE_MS);
+          h = Math.abs(delta) <= SETTLE_DEG ? targetHeading : h + delta * k;
+          p *= 1 - k;
+        }
+        front.pano.setPov({ heading: norm360(h), pitch: p });
+      }
+    }
+    // Both pictures stay aligned through a fade, even while the camera turns or the rider drags.
+    const other = slots[1 - frontSlot];
+    if (havePov && other.opacity > 0) copyPov(other, h, p);
+  }
+
+  function frame() {
+    raf = 0;
+    if (destroyed) return;
+    // 7. One bad frame must not stop the loop.
+    try { step(performance.now()); } finally { schedule(); }
   }
   function schedule() {
     if (!raf && !destroyed) raf = requestAnimationFrame(frame);
   }
-  schedule();
 
+  /** The widest view Google will actually draw, so all magnification above it shows. */
+  function measure() {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    baseZoom = w > 0 && h > 0 ? minZoomForAspect(w, h) + BASE_ZOOM_MARGIN : 0;
+  }
   const resize = () => {
-    maps.event.trigger(front.pano, 'resize');
-    maps.event.trigger(back.pano, 'resize');
+    if (destroyed) return;
+    maps.event.trigger(slots[0].pano, 'resize');
+    maps.event.trigger(slots[1].pano, 'resize');
+    measure();
   };
+  measure();
   let observer = null;
   if (typeof ResizeObserver === 'function') {
     observer = new ResizeObserver(resize);
     observer.observe(container);
   }
   const resizeTimer = setTimeout(resize, 0);
+  schedule();
 
   return {
     /** Swap counters, for debugging. */
     counts,
     /** The panorama currently in front. */
-    get panorama() { return front.pano; },
-    /** Follows a ride state: preloads the next pano, swaps on moves, camera follows the heading. */
+    get panorama() { return slots[frontSlot].pano; },
+    /** Follows a ride state. The planner decides what that means for the two layers. */
     show(state, { snap = false } = {}) {
       if (destroyed) return;
-      lastState = state;
-      lastStateAt = performance.now();
-      desired = { id: state.pano.id, heading: state.heading, snap: snap || (desired ? desired.snap && front.id !== desired.id : false) };
-      if (snap && back.id !== state.pano.id) back.committed = false; // a new place replaces whatever was loading
-      if (front.id === state.pano.id) targetHeading = state.heading;
-      pump(lastStateAt);
-      if (reduced() && !snap && front.id === state.pano.id) front.pano.setPov({ heading: state.heading, pitch: 0 });
+      glide.onState(state, performance.now(), { snap: !!snap });
     },
-    /** Freezes the motion zoom (ride paused, guess overlay up). */
-    setPaused(p) { paused = !!p; },
+    /** Freezes the forward motion (ride paused, guess overlay up). */
+    setPaused(p) {
+      if (destroyed) return;
+      glide.setPaused(!!p, performance.now());
+    },
     resize,
     destroy() {
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
-      if (fadeTimer) clearTimeout(fadeTimer);
+      raf = 0;
       clearTimeout(resizeTimer);
       if (observer) observer.disconnect();
       container.removeEventListener('pointerdown', down, true);
@@ -302,8 +305,8 @@ export function createStreetView(maps, container) {
       container.removeEventListener('keyup', blockKeys, true);
       window.removeEventListener('pointerup', up, true);
       window.removeEventListener('pointercancel', up, true);
-      maps.event.clearInstanceListeners(front.pano);
-      maps.event.clearInstanceListeners(back.pano);
+      maps.event.clearInstanceListeners(slots[0].pano);
+      maps.event.clearInstanceListeners(slots[1].pano);
     },
   };
 }
