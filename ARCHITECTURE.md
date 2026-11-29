@@ -27,17 +27,39 @@ src/config.js               API key and tunable constants (architect-owned)
 src/core/geo.js             haversine, bearing, angleDiff, pointInPolygon
 src/core/speed/simulated.js SimulatedSpeedSource
 src/core/rideEngine.js      turns speed samples into movement along panoramas
+src/core/glide.js           Glide style: plans the zoom and fades of two stacked panoramas
+src/core/jumpPlanner.js     Leap, Time-lapse, Hop and Cut styles: plans when the picture jumps
 src/core/countries.js       country lookup, random points, answer options
 src/core/dropper.js         finds a random Street View start
 src/core/guessGame.js       Guess the World state machine
 src/core/storage.js         high score and lifetime stats
 src/data/countries.json     simplified country polygons
 src/maps/googlePano.js      PanoProvider backed by Google StreetViewService
-src/ui/**                   screens and the Street View view
+src/ui/**                   screens and the ride view
+src/ui/rideView.js          the picture during a ride, in the chosen ride style
+src/ui/streetView.js        Glide's view (applies the glide planner)
+src/ui/jumpView.js          the jump styles' view (applies the jump planner)
+src/ui/panoStage.js         stacked Google panoramas with hidden loading
+src/ui/roadBar.js           the road bar: progress to the next view (Leap, Time-lapse)
+src/ui/stylePicker.js       the ride style setting (home screen and pause menu)
 tests/*.test.js             pure-logic tests
 tests/harness.js            tiny test runner (works in jsc and in a browser)
 tests/index.html            runs all tests in a browser
+lab/                        ride style lab: the app's ride styles side by side on a
+                            fixed road, for tuning (open lab/, or lab/?test=1 for
+                            the blind taste test). Not linked from the app
+archive/mapillary/          shelved Mapillary experiments, not part of the app
 ```
+
+## What Google's viewer can and cannot do (measured in desktop Chrome)
+
+- It has no move animation: `setPano` is a plain cut, and so is its own road arrow.
+- A panorama loaded straight into the visible viewer goes black, then blurry, and
+  is sharp only after about a second. Asking for the next one sooner cancels it.
+- A panorama that has had that second in a hidden viewer cuts in clean. So every
+  picture needs about a second's head start out of sight, and two viewers can
+  show roughly one sharp new picture a second.
+- Zoom changes are smooth and cheap. Billing is per viewer created, not per panorama.
 
 ## Running tests without Node
 

@@ -51,3 +51,22 @@ export const PANO_MIN_LOAD_MS = 320;         // a panorama that answered OK is s
 export const PANO_MAX_WAIT_MS = 2500;        // show it anyway after this long
 export const PREDICT_MAX_MS = 400;           // keep moving this long past the last speed reading, then hold
 export const ENGINE_TICK_MS = 100;           // how often the ride engine is advanced between speed readings
+
+// Ride styles: how the picture gets from one panorama to the next. She picks
+// one on the home screen or while paused. Glide is the glide planner above;
+// the rest are the jump planner (src/core/jumpPlanner.js).
+export const RIDE_STYLES = [
+  { id: 'leap', name: 'Leap', text: 'Hold one view and drift into it, then whoosh ahead when the bar fills.' },
+  { id: 'lapse', name: 'Time-lapse', text: 'Charge the bar, then flick through the road you covered.' },
+  { id: 'glide', name: 'Glide', text: 'Every view, growing steadily and fading into the next.' },
+  { id: 'hop', name: 'Hop', text: 'Every view, with a little kick.' },
+  { id: 'cut', name: 'Cut', text: 'Every view, plain.' },
+];
+export const DEFAULT_RIDE_STYLE = 'leap';
+export const LEAP_LENGTH_M = 60;             // Leap: metres of travel between views
+export const LAPSE_LENGTH_M = 150;           // Time-lapse: metres of travel per charge
+export const LAPSE_FRAMES = 6;               // Time-lapse: views in one burst (each needs its own hidden viewer)
+export const BURST_STEP_MS = 130;            // Time-lapse: one view every this long
+export const BURST_GROW = 1.1;               // Time-lapse: each view grows this much while it shows
+export const VIEW_DRIFT = 0.25;              // a held view grows this much by the time the bar is full
+export const VIEW_LEAD_MS = 1000;            // start loading a view this long before it is needed, so it is sharp

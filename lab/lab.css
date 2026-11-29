@@ -1,0 +1,30 @@
+/* Ride style lab. Builds on src/ui/styles.css. */
+.lab .topleft { max-width: 52vw; }
+.lab .caption { font-size: 0.85em; max-width: 30em; }
+.lab .caption b { color: var(--accent); }
+
+.lab .styles {
+  top: var(--gap); right: var(--gap);
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(var(--gap) * 0.6);
+  max-width: 44vw;
+}
+.lab .styles .btn, .lab .tools .btn { background: var(--panel); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 0.4em 0.9em; }
+.lab .tools .btn.primary { background: var(--accent); }
+.lab .styles .btn.is-on { background: var(--accent); border-color: #fff; color: var(--accent-text); }
+
+.lab .tools {
+  right: var(--gap); bottom: calc(var(--gap) + var(--bar-space));
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(var(--gap) * 0.6);
+  max-width: 56vw;
+}
+
+.lab .banner {
+  top: var(--gap); left: 50%; transform: translateX(-50%);
+  font-size: 1.3em; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.lab .votes { color: var(--text-dim); font-size: 0.85em; margin-top: 0.6em; }
+
+@media (max-width: 760px) {
+  .lab .styles { max-width: 60vw; }
+  .lab .styles .btn, .lab .tools .btn { padding: 0.3em 0.6em; font-size: 0.85em; }
+}

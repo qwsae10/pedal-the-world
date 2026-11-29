@@ -101,8 +101,10 @@ h1, h2, p { margin: 0; }
 .stat-label { color: var(--text-dim); font-size: 0.85em; }
 
 /* ---- ride ---- */
-.ride { background: #000; }
-.pano { position: absolute; inset: 0; background: #1b2733; }
+/* The road bar sits clear of Google's logo and copyright line, which must stay visible. */
+.ride { background: #000; --bar-bottom: max(var(--gap), 26px); --bar-space: 0px; }
+.ride.has-roadbar { --bar-space: calc(44px + var(--bar-bottom)); }   /* lifts the bottom controls above the road bar */
+.pano { position: absolute; inset: 0; background: #1b2733; overflow: hidden; }
 .ride-ui { position: absolute; inset: 0; z-index: 10; pointer-events: none; padding: var(--gap); }
 .ride-ui > * { pointer-events: auto; position: absolute; }
 
@@ -123,7 +125,7 @@ h1, h2, p { margin: 0; }
 .bar-fill { height: 100%; width: 0; background: var(--accent); border-radius: 7px; transition: width 0.3s linear; }
 .bar-text { font-size: 0.8em; color: var(--text-dim); }
 
-.turns { bottom: var(--gap); left: 50%; transform: translateX(-50%); display: flex; gap: var(--gap); align-items: flex-end; }
+.turns { bottom: calc(var(--gap) + var(--bar-space)); left: 50%; transform: translateX(-50%); display: flex; gap: var(--gap); align-items: flex-end; }
 .turn {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1em;
   min-width: 118px; min-height: 118px; padding: 0.5em 0.8em;
@@ -140,10 +142,10 @@ h1, h2, p { margin: 0; }
 }
 @keyframes breathe { 50% { opacity: 0.6; } }
 
-.action-btn { right: var(--gap); bottom: var(--gap); background: var(--panel); backdrop-filter: blur(6px); font-size: 1.15em; min-width: 9em; }
+.action-btn { right: var(--gap); bottom: calc(var(--gap) + var(--bar-space)); background: var(--panel); backdrop-filter: blur(6px); font-size: 1.15em; min-width: 9em; }
 .action-btn.primary { background: var(--accent); }
 
-.sim { left: var(--gap); bottom: var(--gap); width: min(400px, 34vw); min-width: 280px; display: grid; gap: 0.4em; z-index: 40; }
+.sim { left: var(--gap); bottom: calc(var(--gap) + var(--bar-space)); width: min(400px, 34vw); min-width: 280px; display: grid; gap: 0.4em; z-index: 40; }
 .sim-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.8em; }
 .sim-title { font-weight: 700; color: var(--accent); }
 .sim-readout { font-weight: 700; }
@@ -155,6 +157,58 @@ h1, h2, p { margin: 0; }
 .sim-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 44px; height: 44px; margin-top: -16px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; }
 .sim-slider::-moz-range-track { height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.35); }
 .sim-slider::-moz-range-thumb { width: 38px; height: 38px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; }
+
+/* ---- the road bar (Leap and Time-lapse): a rider pedals towards the next view ---- */
+.roadbar {
+  left: var(--gap); right: var(--gap); bottom: var(--bar-bottom); height: 44px;
+  border-radius: 22px; overflow: hidden; pointer-events: none !important;
+  background: #2a3037; border: 2px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.45);
+}
+.roadbar-fill {
+  position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0);
+  background: linear-gradient(90deg, rgba(255, 178, 62, 0.25), rgba(255, 178, 62, 0.7));
+}
+.roadbar-dashes {
+  position: absolute; left: 0; top: 50%; width: calc(100% + 60px); height: 4px; margin-top: -2px;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.85) 0 30px, transparent 30px 60px);
+  will-change: transform;
+}
+.roadbar-track { position: absolute; left: 4px; right: 78px; top: 0; bottom: 0; will-change: transform; }
+.roadbar-rider {
+  position: absolute; left: 0; top: 50%; font-size: 30px; line-height: 1;
+  transform: translateY(-56%) scaleX(-1);   /* the emoji faces left: turn it to face the flag */
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+}
+.roadbar-rider > span { display: block; }
+.roadbar-rider.is-moving > span { animation: roadbar-bob 0.45s ease-in-out infinite; }
+.roadbar-flag { position: absolute; right: 12px; top: 50%; transform: translateY(-54%); font-size: 25px; line-height: 1; }
+.roadbar.is-pop { animation: roadbar-glow 0.5s ease-out; }
+.roadbar.is-pop .roadbar-flag { animation: roadbar-pop 0.5s ease-out; }
+@keyframes roadbar-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes roadbar-pop { 0% { transform: translateY(-54%) scale(1); } 35% { transform: translateY(-70%) scale(1.5) rotate(-14deg); } 100% { transform: translateY(-54%) scale(1); } }
+@keyframes roadbar-glow { 0% { border-color: var(--accent); box-shadow: 0 0 22px var(--accent); } 100% { border-color: rgba(255, 255, 255, 0.5); } }
+
+/* Speed streaks over the picture for the whoosh and the time-lapse burst. */
+.pano-streaks {
+  position: absolute; inset: -25%; z-index: 5; pointer-events: none; opacity: 0;
+  transition: opacity 0.16s;
+  background: repeating-conic-gradient(from 0deg at 50% 52%,
+    rgba(255, 255, 255, 0) 0deg 2.2deg, rgba(255, 255, 255, 0.55) 2.6deg 3deg, rgba(255, 255, 255, 0) 3.4deg 6deg);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 52%, transparent 0 30%, #000 78%);
+  mask-image: radial-gradient(ellipse at 50% 52%, transparent 0 30%, #000 78%);
+}
+.pano-streaks.is-on { opacity: 0.9; animation: streaks-shimmer 0.5s linear infinite; }
+@keyframes streaks-shimmer { to { transform: rotate(6deg); } }
+
+/* ---- ride style setting ---- */
+.style-picker { display: flex; flex-direction: column; align-items: center; gap: 0.5em; width: 100%; }
+.overlay-panel .style-picker { margin-top: calc(var(--gap) * 1.5); padding-top: var(--gap); border-top: 2px solid var(--line); }
+.style-title { font-size: 0.8em; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.08em; }
+.style-row { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--gap) * 0.6); }
+.style-btn { padding: 0.4em 1em; }
+.style-btn.is-chosen { background: var(--accent); border-color: #fff; color: var(--accent-text); }
+.style-text { color: var(--text-dim); font-size: 0.85em; min-height: 1.4em; }
 
 /* ---- overlays ---- */
 .overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: var(--gap); overflow: auto; }
@@ -208,6 +262,7 @@ h1, h2, p { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .pano-streaks { display: none; }
 }
 
 /* ---- upright phones: stack the ride controls instead of using the four corners ---- */
@@ -225,8 +280,8 @@ h1, h2, p { margin: 0; }
   /* Bottom stack, from the bottom up: test pedals, action button, turn arrows. */
   .sim { left: var(--gap); right: var(--gap); width: auto; min-width: 0; }
   .sim-stop { display: none; }
-  .action-btn { bottom: calc(var(--gap) * 2 + 124px); min-width: 0; }
-  .turns { bottom: calc(var(--gap) * 3 + 124px + var(--tap)); max-width: calc(100vw - var(--gap) * 2); }
+  .action-btn { bottom: calc(var(--gap) * 2 + 124px + var(--bar-space)); min-width: 0; }
+  .turns { bottom: calc(var(--gap) * 3 + 124px + var(--tap) + var(--bar-space)); max-width: calc(100vw - var(--gap) * 2); }
   .turn { min-width: 84px; }
   .hint { top: 40%; width: 80%; text-align: center; }
 

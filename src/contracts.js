@@ -149,6 +149,42 @@
  */
 
 /**
+ * The stacked panorama layers the jump planner (src/core/jumpPlanner.js) works
+ * through: one slot in front, the others hidden behind it where views load out
+ * of sight. Slots are numbered from 0. The real one is src/ui/panoStage.js.
+ *
+ * @typedef {Object} PanoStage
+ * @property {number} front   slot on screen
+ * @property {number} back    the spare slot the every-panorama styles load into
+ * @property {number} count
+ * @property {boolean} busy   a whoosh is playing: do not load into or swap slots
+ * @property {(n: number) => void} ensure   adds hidden slots until there are n
+ * @property {(slot: number) => string|null} idOf   panorama a slot holds or is loading
+ * @property {(slot: number, panoId: string, heading: number, nowMs: number) => void} load
+ * @property {(slot: number, nowMs: number) => boolean} ready   loaded long enough to be sharp
+ * @property {(scale: number) => void} setScale   magnifies the front picture, >= 1
+ * @property {() => void} swap     instant cut to the back slot
+ * @property {() => void} kick     a small settle after a cut
+ * @property {() => void} whoosh   the front picture rushes away, revealing the back slot
+ * @property {(slot: number) => void} show   instant cut to any slot
+ * @property {(slot: number, from: number, to: number, durationMs: number, easing?: string) => void} surge
+ *   the picture in a slot grows or shrinks between two scales
+ * @property {() => void} settle   finishes a whoosh at once
+ */
+
+/**
+ * @typedef {Object} JumpPlanner
+ * @property {(state: RideState, nowMs: number, opts?: {snap?: boolean}) => void} onState
+ *   Feed every ride state. snap = a new place: show it at once.
+ * @property {(nowMs: number, travelM: number) => ({frac: number}|null)} frame
+ *   Call once per animation frame with the distance travelled so far (smoothed
+ *   between ride states). Returns progress to the next view, 0..1, or null for
+ *   the styles that show every panorama.
+ * @property {(style: string, nowMs: number, lengthM?: number) => void} setStyle
+ *   Switches style from where the rider is. lengthM overrides the distance between views.
+ */
+
+/**
  * @typedef {Object} Country
  * @property {string} code       ISO 3166-1 alpha-2, upper case
  * @property {string} name       English short name

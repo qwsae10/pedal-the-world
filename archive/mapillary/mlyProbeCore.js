@@ -1,6 +1,6 @@
 // Pure logic for the Mapillary test page: random places, turning the images of
 // a Mapillary coverage tile into ride tracks, and stepping along a track.
-import { haversineM, bearingDeg, angleDiff } from '../src/core/geo.js';
+import { haversineM, bearingDeg, angleDiff } from '../../src/core/geo.js';
 
 /**
  * Cities with dense Mapillary coverage. A ride starts at a random city, a few

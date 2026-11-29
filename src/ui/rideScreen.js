@@ -3,7 +3,9 @@ import { createRideEngine } from '../core/rideEngine.js';
 import { createDropper } from '../core/dropper.js';
 import { createGuessGame } from '../core/guessGame.js';
 import { el, button, clear } from './dom.js';
-import { createStreetView } from './streetView.js';
+import { createRideView } from './rideView.js';
+import { createRoadBar } from './roadBar.js';
+import { createStylePicker, loadRideStyle } from './stylePicker.js';
 import { createHud } from './hud.js';
 import { createSpeedSource } from './speed.js';
 import { createSimulatorPanel } from './simulatorPanel.js';
@@ -71,7 +73,22 @@ export function createRideScreen(ctx, mode, nav) {
   // ---- DOM ----
   const panoEl = el('div', { class: 'pano' });
   const hud = createHud(units);
-  const streetView = createStreetView(maps, panoEl);
+  const roadBar = createRoadBar();
+  roadBar.root.hidden = true;
+  let barShown = false;
+  // Only the styles that count down to a next view (Leap, Time-lapse) have the road bar.
+  const streetView = createRideView(maps, panoEl, loadRideStyle(config), {
+    onProgress(info) {
+      const on = !!info;
+      if (on !== barShown) {
+        barShown = on;
+        roadBar.root.hidden = !on;
+        root.classList.toggle('has-roadbar', on);
+      }
+      if (on) roadBar.update(info);
+    },
+    onArrive: () => roadBar.pop(),
+  });
 
   const pauseBtn = button('⏸ Pause', () => pause(), { cls: 'pause-btn', aria: 'Pause ride' });
   const travelLabel = () => `Travel ×${multiplier}`;
@@ -101,7 +118,7 @@ export function createRideScreen(ctx, mode, nav) {
   const root = el('div', { class: `screen ride ride-${mode}` },
     panoEl,
     el('div', { class: 'ride-ui' },
-      el('div', { class: 'topleft' }, hud.root, infoPanel), pauseBtn, travelBtn, turnsEl, hintEl, actionBtn, simPanel && simPanel.root),
+      el('div', { class: 'topleft' }, hud.root, infoPanel), pauseBtn, travelBtn, turnsEl, hintEl, actionBtn, simPanel && simPanel.root, roadBar.root),
     guessOverlay && guessOverlay.root,
     pauseLayer.root, summaryLayer.root, busyLayer.root);
 
@@ -353,6 +370,7 @@ export function createRideScreen(ctx, mode, nav) {
     pauseLayer.show(
       el('h2', {}, 'Paused'),
       el('div', { class: 'btn-row' }, resumeBtn, button('End ride', endRide)),
+      createStylePicker(config, (id) => streetView.setStyle(id)).root,
     );
     resumeBtn.focus({ preventScroll: true });
   }
