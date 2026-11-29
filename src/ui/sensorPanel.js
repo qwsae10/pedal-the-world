@@ -26,7 +26,9 @@ export function createSensorPanel(sensor, units) {
         el('div', { class: 'btn-row' }, button('Disconnect', () => sensor.disconnect())));
       tick();
     } else if (s.state === 'connecting') {
-      body.replaceChildren(el('p', { class: 'busy-text' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), `Connecting to ${s.deviceName || 'the bike'}…`));
+      body.replaceChildren(
+        el('p', { class: 'busy-text' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), `Connecting to ${s.deviceName || 'the bike'}…`),
+        el('div', { class: 'btn-row' }, button('Stop', () => sensor.disconnect())));
     } else if (s.state === 'scanning') {
       const found = s.devices.map((d) => button(d.name, () => sensor.connect(d.id), { cls: 'choice' }));
       body.replaceChildren(
@@ -37,7 +39,10 @@ export function createSensorPanel(sensor, units) {
       body.replaceChildren(
         s.state === 'error' ? el('p', { class: 'sensor-error', role: 'status' }, s.message || 'Something went wrong with the bike sensor.')
           : line('Connect the bike so real pedalling moves you. Until then, the test pedals do it.'),
-        el('div', { class: 'btn-row' }, button(s.state === 'error' ? 'Try again' : 'Find my bike', () => sensor.scan(), { cls: 'primary' })));
+        el('div', { class: 'btn-row' },
+          button(s.state === 'error' ? 'Look again' : 'Find my bike', () => sensor.scan(), { cls: 'primary' }),
+          // The app keeps retrying a sensor it could not reach; this makes it give that one up.
+          s.state === 'error' && sensor.kind === 'app' && button('Stop trying', () => sensor.disconnect())));
     }
   }
   function tick() {
