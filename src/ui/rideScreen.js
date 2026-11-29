@@ -11,14 +11,15 @@ import { formatDuration, formatSpeed, speedUnitLabel } from './format.js';
 import { el, button, clear } from './dom.js';
 import { createRideView } from './rideView.js';
 import { createRoadBar } from './roadBar.js';
-import { createStylePicker } from './stylePicker.js';
 import { createHud } from './hud.js';
 import { createSpeedSource } from './speed.js';
 import { createSimulatorPanel } from './simulatorPanel.js';
 import { createTourOverlay, flagOf, points } from './tourOverlay.js';
 import { createWakeLock } from './wakeLock.js';
 import { createWorldMap } from './worldMap.js';
-import { createSoundToggle } from './sound.js';
+import { SETTINGS } from '../core/settings.js';
+import { createSettingRow } from './settingRow.js';
+import { icon } from './icons.js';
 import { confetti } from './confetti.js';
 
 const IDLE_HINT_MS = 3000;
@@ -81,7 +82,30 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   // ---- DOM ----
   const panoEl = el('div', { class: 'pano' });
   const hud = createHud(units, { timeLabel: timed ? 'Time left' : 'Time' });
-  const streetView = createRideView(maps, panoEl, rideStyle);
+  // The thin slider above the road: how close the next view is (Leap and Time-lapse only).
+  const frameFill = el('div', { class: 'framebar-fill' });
+  const frameKnob = el('div', { class: 'framebar-knob' }, icon('eye'));
+  const frameBar = el('div', { class: 'framebar', hidden: true, role: 'progressbar', 'aria-label': 'Progress to the next view', 'aria-valuemin': 0, 'aria-valuemax': 100 },
+    frameFill, el('div', { class: 'framebar-track' }, frameKnob));
+  let frameShown = false;
+  let framePct = -1;
+  const streetView = createRideView(maps, panoEl, rideStyle, {
+    onProgress(info) {
+      const on = !!info;
+      if (on !== frameShown) { frameShown = on; frameBar.hidden = !on; }
+      if (!on) return;
+      const f = Math.min(1, Math.max(0, info.frac));
+      frameFill.style.transform = `scaleX(${f.toFixed(4)})`;
+      frameKnob.parentNode.style.transform = `translateX(${(f * 100).toFixed(2)}%)`;
+      const pct = Math.round(f * 100);
+      if (pct !== framePct) { framePct = pct; frameBar.setAttribute('aria-valuenow', String(pct)); }
+    },
+    onArrive() {
+      frameBar.classList.remove('is-pop');
+      void frameBar.offsetWidth;
+      frameBar.classList.add('is-pop');
+    },
+  });
   // The road bar is the leg: the rider pedals towards the flag, and the flag is the question.
   const roadBar = createRoadBar();
   roadBar.root.setAttribute('aria-label', 'Progress to the next question');
@@ -89,9 +113,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   const dropsPerLeg = Math.max(0, rules.CHOICES_START - rules.CHOICES_END);
   roadBar.setMarks(Array.from({ length: Math.max(0, dropsPerLeg - 1) }, (_, i) => (i + 1) / dropsPerLeg));
 
-  const pauseBtn = button('⏸ Pause', () => pause(), { cls: 'pause-btn', aria: 'Pause ride' });
-  const travelLabel = () => `Travel ×${multiplier}`;
-  const travelBtn = button(travelLabel(), () => cycleMultiplier(), { cls: 'travel-btn', aria: `Travel speed ×${multiplier}. Tap to change.` });
+  const pauseBtn = el('button', { type: 'button', class: 'btn icon-btn pause-btn', 'aria-label': 'Pause ride', onclick: () => pause() }, icon('pause'));
   const scoreLabel = el('span', { class: 'info-score' });
   const streakLabel = el('span', { class: 'info-streak' });
   const placeLabel = el('span', { class: 'info-place' });
@@ -123,7 +145,8 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   const root = el('div', { class: 'screen ride has-roadbar' },
     panoEl,
     el('div', { class: 'ride-ui' },
-      el('div', { class: 'topleft' }, hud.root, infoPanel), pauseBtn, travelBtn, turnsEl, hintEl, actionBtn, simPanel && simPanel.root, roadBar.root,
+      el('div', { class: 'topleft' }, hud.root), el('div', { class: 'topright' }, infoPanel, pauseBtn),
+      turnsEl, hintEl, actionBtn, simPanel && simPanel.root, frameBar, roadBar.root,
       el('div', { class: 'topmid' }, sprintEl, toastEl)),
     overlay.root, pauseLayer.root, busyLayer.root);
 
@@ -155,15 +178,6 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   });
   const onRoad = () => tour.phase === 'riding' || tour.phase === 'staying';
   const canAct = () => onRoad() && !busy && !paused;
-
-  function cycleMultiplier() {
-    const i = multipliers.indexOf(multiplier);
-    multiplier = multipliers[(i + 1) % multipliers.length];
-    profiles.setSetting('travelMultiplier', multiplier);
-    engine.setMultiplier(multiplier);
-    travelBtn.textContent = travelLabel();
-    travelBtn.setAttribute('aria-label', `Travel speed ×${multiplier}. Tap to change.`);
-  }
 
   // Pausing the engine also freezes the view's motion.
   function pauseEngine() { engine.pause(); streetView.setPaused(true); }
@@ -462,11 +476,28 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     music.pause();
     updateHint();
     const resumeBtn = button('Resume', resume, { cls: 'primary' });
+    // The fiddly things live behind the gear: most rides never need them.
+    const more = el('div', { class: 'ride-settings', hidden: true });
+    const gear = el('button', { type: 'button', class: 'btn icon-btn', 'aria-label': 'Ride settings', 'aria-expanded': 'false',
+      onclick: () => { more.hidden = !more.hidden; gear.setAttribute('aria-expanded', String(!more.hidden)); gear.classList.toggle('is-chosen', !more.hidden); if (!more.hidden) renderMore(); } }, icon('gear'));
+    const apply = {
+      rideStyle: (v) => { rideStyle = v; streetView.setStyle(v); },
+      travelMultiplier: (v) => { multiplier = v; engine.setMultiplier(v); },
+      sound: (v) => { sound.setMuted(!v); sound.play('drop'); },
+      music: (v) => music.setLevel(v),
+    };
+    function renderMore() {
+      const now = profiles.settings();
+      more.replaceChildren(...SETTINGS.filter((d) => apply[d.key] && !d.soon).map((d) => createSettingRow(d, now, (value) => {
+        if (!profiles.setSetting(d.key, value)) return;
+        apply[d.key](value);
+        renderMore();
+      })));
+    }
     pauseLayer.show(
       el('h2', {}, 'Paused'),
-      el('div', { class: 'btn-row' }, resumeBtn, button('End ride', endRide)),
-      createStylePicker(config, rideStyle, (id) => { rideStyle = id; profiles.setSetting('rideStyle', id); streetView.setStyle(id); }).root,
-      createSoundToggle(sound, (on) => profiles.setSetting('sound', on)),
+      el('div', { class: 'btn-row' }, resumeBtn, button('End ride', endRide), gear),
+      more,
     );
     resumeBtn.focus({ preventScroll: true });
   }

@@ -42,7 +42,7 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
         type: 'button', class: `btn ${cls}`, disabled: revealed,
         'aria-label': revealed ? `${c.name}${suffix}` : c.name,
         onclick: revealed ? null : () => onPick(c.code),
-      }, mark + c.name));
+      }, el('span', { class: 'option-flag', 'aria-hidden': 'true' }, flagOf(c.code)), mark + c.name));
     }
     return grid;
   }

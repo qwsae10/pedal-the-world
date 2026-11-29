@@ -4,16 +4,16 @@ import { formatSpeed, formatDistance, formatDuration, speedUnitLabel, distanceUn
 
 /** @param {string} units @param {{timeLabel?: string}} [opts] */
 export function createHud(units, { timeLabel = 'Time' } = {}) {
-  const tile = (label, unit) => {
+  const tile = (label, unit, cls) => {
     const value = el('span', { class: 'hud-value' }, '0');
     const unitEl = el('span', { class: 'hud-unit' }, unit);
-    return { root: el('div', { class: 'hud-tile' }, el('span', { class: 'hud-label' }, label), el('div', { class: 'hud-row' }, value, unitEl)), value };
+    return { root: el('div', { class: `hud-tile ${cls}` }, el('span', { class: 'hud-label' }, label), el('div', { class: 'hud-row' }, value, unitEl)), value };
   };
-  const speed = tile('Speed', speedUnitLabel(units));
-  const distance = tile('Distance', distanceUnitLabel(units));
-  const time = tile(timeLabel, '');
+  const speed = tile('Speed', speedUnitLabel(units), 'hud-main');
+  const distance = tile('Distance', distanceUnitLabel(units), 'hud-minor');
+  const time = tile(timeLabel, '', 'hud-minor');
   time.value.textContent = '0:00';
-  const root = el('div', { class: 'panel hud', role: 'group', 'aria-label': 'Ride numbers' }, speed.root, distance.root, time.root);
+  const root = el('div', { class: 'panel hud', role: 'group', 'aria-label': 'Ride numbers' }, speed.root, el('div', { class: 'hud-side' }, distance.root, time.root));
   const set = (t, text) => { if (t.text !== text) { t.text = text; t.value.textContent = text; } };
 
   return {

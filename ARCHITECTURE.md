@@ -51,11 +51,11 @@ src/ui/streetView.js        Glide's view (applies the glide planner)
 src/ui/jumpView.js          the jump styles' view (applies the jump planner)
 src/ui/panoStage.js         stacked Google panoramas with hidden loading
 src/ui/roadBar.js           the road bar: progress to the next view (Leap, Time-lapse)
-src/ui/home.js              main menu
+src/ui/home.js              main menu: Start riding, passport, records, and a gear for the rest
 src/ui/settingsScreen.js    settings, drawn from src/core/settings.js
 src/ui/ridersScreen.js      rider profiles: add, switch, rename, remove
 src/ui/howTo.js             the how-to-play cards
-src/ui/stylePicker.js       the ride style choice (pause menu)
+src/ui/settingRow.js        one setting as a row of choices (Settings and the pause menu's gear)
 src/ui/tourOverlay.js       the question, the answer and the ride summary
 src/ui/worldMap.js          the small world map in the answer
 src/ui/sound.js             sound effects made in code

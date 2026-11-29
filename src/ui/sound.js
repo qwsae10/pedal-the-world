@@ -1,7 +1,5 @@
 // Sound effects, made in code with Web Audio: no files to load. Browsers only
 // allow sound after a tap, so call unlock() from a tap handler (starting a ride).
-import { el } from './dom.js';
-
 /**
  * @param {{volume?: number, muted?: boolean}} [opts]  volume is 0..1. Whether sound is on is a rider setting; the app passes it in.
  */
@@ -115,24 +113,4 @@ export function createSound({ volume = 0.5, muted: startMuted = false } = {}) {
       muted = !!v;
     },
   };
-}
-
-/**
- * A button that turns the sound effects on and off.
- * @param {(on: boolean) => void} [onChange]  to save the choice
- */
-export function createSoundToggle(sound, onChange = () => {}) {
-  const b = el('button', { type: 'button', class: 'btn sound-toggle' });
-  const render = () => {
-    b.textContent = sound.muted ? '🔇 Sound off' : '🔊 Sound on';
-    b.setAttribute('aria-pressed', String(!sound.muted));
-  };
-  b.addEventListener('click', () => {
-    sound.setMuted(!sound.muted);
-    render();
-    onChange(!sound.muted);
-    sound.play('drop');
-  });
-  render();
-  return b;
 }

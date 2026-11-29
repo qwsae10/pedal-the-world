@@ -27,6 +27,7 @@ function speedLabel(mps, units) {
  * @property {string} [text]       one line of help
  * @property {*} default
  * @property {(units: string) => Array<{value: *, label: string}>} options
+ * @property {boolean} [advanced]  tucked away under "More settings": most riders never need it
  * @property {boolean} [soon]      saved and checked, but not shown yet: the feature is not on screen
  */
 
@@ -37,12 +38,12 @@ export const SETTINGS = [
     options: () => [{ value: 'mi', label: 'Miles' }, { value: 'km', label: 'Kilometres' }],
   },
   {
-    key: 'rideStyle', group: 'General', label: 'Ride style', default: config.DEFAULT_RIDE_STYLE,
+    key: 'rideStyle', advanced: true, group: 'General', label: 'Ride style', default: config.DEFAULT_RIDE_STYLE,
     text: 'How the picture moves along the road.',
     options: () => config.RIDE_STYLES.map((s) => ({ value: s.id, label: s.name })),
   },
   {
-    key: 'travelMultiplier', group: 'General', label: 'Scenery speed', default: config.DEFAULT_TRAVEL_MULTIPLIER,
+    key: 'travelMultiplier', advanced: true, group: 'General', label: 'Scenery speed', default: config.DEFAULT_TRAVEL_MULTIPLIER,
     text: 'How much faster the road goes by than she pedals. It does not change the score.',
     options: () => plain(config.TRAVEL_MULTIPLIERS, (v) => `×${v}`),
   },
@@ -58,33 +59,33 @@ export const SETTINGS = [
     options: () => plain(config.RIDE_LENGTHS_MIN, (v) => (v > 0 ? `${v} min` : 'No limit')),
   },
   {
-    key: 'legLengthM', group: 'Difficulty', label: 'Distance to each question', default: config.LEG_LENGTH_M,
+    key: 'legLengthM', advanced: true, group: 'Difficulty', label: 'Distance to each question', default: config.LEG_LENGTH_M,
     text: 'Shorter means more questions and less pedalling for each.',
     options: (units) => plain([160, 320, 480, 800], (v) => distanceLabel(v, units)),
   },
   {
-    key: 'choicesStart', group: 'Difficulty', label: 'Choices at the start', default: config.CHOICES_START,
+    key: 'choicesStart', advanced: true, group: 'Difficulty', label: 'Choices at the start', default: config.CHOICES_START,
     text: 'More choices are worth more points to anyone who answers early.',
     options: () => plain([3, 4, 5, 6]),
   },
   {
-    key: 'choicesEnd', group: 'Difficulty', label: 'Choices at the flag', default: config.CHOICES_END,
+    key: 'choicesEnd', advanced: true, group: 'Difficulty', label: 'Choices at the flag', default: config.CHOICES_END,
     text: 'How many are left when she reaches the question.',
     options: () => plain([2, 3, 4]),
   },
   {
-    key: 'optionDifficulty', group: 'Difficulty', label: 'Wrong answers are', default: 'normal',
+    key: 'optionDifficulty', advanced: true, group: 'Difficulty', label: 'Wrong answers are', default: 'normal',
     options: () => [
       { value: 'easy', label: 'Far apart' }, { value: 'normal', label: 'Mixed' }, { value: 'hard', label: 'Neighbours' },
     ],
   },
   {
-    key: 'sprints', group: 'Difficulty', label: 'Sprint zones', default: false,
+    key: 'sprints', advanced: true, group: 'Difficulty', label: 'Sprint zones', default: false,
     text: 'Now and then, a short burst for bonus points.',
     options: () => onOff,
   },
   {
-    key: 'sprintTargetMps', group: 'Difficulty', label: 'Sprint target', default: 12 * MPS_PER_MPH,
+    key: 'sprintTargetMps', advanced: true, group: 'Difficulty', label: 'Sprint target', default: 12 * MPS_PER_MPH,
     text: 'The speed to hold during a sprint.',
     options: (units) => (units === 'mi'
       ? plain([8, 10, 12, 14, 16, 18, 20].map((v) => v * MPS_PER_MPH), (v) => speedLabel(v, 'mi'))
@@ -92,7 +93,7 @@ export const SETTINGS = [
   },
 
   {
-    key: 'gearM', group: 'Difficulty', label: 'One pedal turn moves you', default: 5.5,
+    key: 'gearM', advanced: true, group: 'Difficulty', label: 'One pedal turn moves you', default: 5.5,
     text: 'For bikes that only count pedal turns. Bigger means more speed for the same pedalling.',
     options: (units) => plain([3.5, 4.5, 5.5, 6.5, 8], (v) => `${speedLabel(v, units)} at 60 turns a minute`),
   },

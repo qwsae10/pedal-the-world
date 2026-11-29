@@ -9,6 +9,11 @@ Progress (29 November 2026):
   riders and settings, M4 records and split times, M5 passport, badges and the
   weekly goal, M6 music, M7 sprint zones and wrong-answer difficulty, M9 look
   and feel.
+- **Redesign (29 November 2026):** one look across every screen. The main menu
+  is one Start button with the ride length beside it; ride style, scenery
+  speed and the difficulty settings sit behind a gear (the main menu's, and
+  the pause menu's during a ride). A thin slider above the road shows how
+  close the next view is.
 - **M6 music is built:** five tracks are bundled in `assets/music/` (about
   26 MB, sources and licences in `assets/music/CREDITS.md`), with a Music
   setting (off, quiet, medium, loud) and the required credits in Settings.
