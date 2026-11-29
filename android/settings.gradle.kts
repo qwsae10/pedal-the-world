@@ -11,6 +11,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // GeckoView, the Firefox engine the app carries (see app/build.gradle.kts).
+        maven { url = uri("https://maven.mozilla.org/maven2/") }
     }
 }
 

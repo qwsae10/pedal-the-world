@@ -9,7 +9,7 @@ import { createSensorPanel } from './sensorPanel.js';
 import { createHowTo } from './howTo.js';
 
 export function createSettingsScreen(ctx, nav) {
-  const { profiles, sound, sensor, music } = ctx;
+  const { profiles, sound, sensor, music, updater } = ctx;
   const body = el('div', { class: 'settings-body' });
   const sensorPanel = createSensorPanel(sensor, () => profiles.settings().units);
   const howTo = createHowTo();
@@ -46,11 +46,13 @@ export function createSettingsScreen(ctx, nav) {
     }, { cls: armed ? 'danger is-armed' : 'danger' });
 
     body.replaceChildren(...[
+      // Where a bike can be connected (the bike's own app, or Chrome), that comes first.
+      sensor.kind && sensorPanel.root,
       section('Everyday', rows(basics)),
       el('div', { class: 'link-row' },
         el('button', { type: 'button', class: 'btn menu-btn', onclick: nav.riders }, icon('riders'), 'Riders'),
         el('button', { type: 'button', class: 'btn menu-btn', onclick: () => howTo.show() }, icon('help'), 'How to play')),
-      sensorPanel.root,
+      !sensor.kind && sensorPanel.root,
       el('div', { class: 'link-row' }, moreBtn),
       showMore && section('The ride', rows(advanced.filter((d) => d.group === 'General'))),
       showMore && section('Difficulty', rows(advanced.filter((d) => d.group !== 'General'))),
@@ -58,6 +60,9 @@ export function createSettingsScreen(ctx, nav) {
         el('ul', { class: 'credits' }, music.tracks.map((t) => el('li', {},
           el('span', { class: 'setting-label' }, `${t.title} · ${t.artist}`),
           el('span', { class: 'setting-text' }, t.credit || 'Public domain (CC0)'))))),
+      showMore && section('This app',
+        el('p', { class: 'setting-text' }, `Version ${updater.version() || 'unknown'}. New versions arrive by themselves when the main menu is open.`),
+        el('div', { class: 'btn-row' }, button('Check for an update now', async () => { if (!(await updater.check({ force: true }))) render(); }))),
       showMore && section('Records',
         el('p', { class: 'setting-text' }, 'Scores, distance, stamps and badges go back to zero. Settings and the rider stay.'),
         el('div', { class: 'btn-row' }, erase)),

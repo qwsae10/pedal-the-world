@@ -232,9 +232,10 @@ class BleManager(
             fail(MSG_BT_OFF)
             return
         }
-        val filters = listOf(CSC_SERVICE, FTMS_SERVICE).map {
-            ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build()
-        }
+        // No filter: some bike sensors do not list their services in what they
+        // broadcast, so a filtered scan would never see them. Sorting out which
+        // devices to show happens in onDeviceFound.
+        val filters: List<ScanFilter>? = null
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
@@ -303,6 +304,11 @@ class BleManager(
         val services = JSONArray()
         if (CSC_SERVICE in uuids) services.put("csc")
         if (FTMS_SERVICE in uuids) services.put("ftms")
+        // Everything nearby goes to the log, for working out what a new bike calls itself.
+        Log.i(TAG_SCAN, "$id name='$name' rssi=${result.rssi} services=$uuids")
+        // The page is only shown likely bike sensors, not every phone and TV in the house.
+        val looksLikeBike = services.length() > 0 || BIKE_NAME.containsMatchIn(name)
+        if (!looksLikeBike) return
 
         emit(
             JSONObject()
@@ -651,6 +657,8 @@ class BleManager(
 
     companion object {
         private const val TAG = "BleManager"
+        private const val TAG_SCAN = "BleScan"
+        private val BIKE_NAME = Regex("bike|myx|bodi|cadence|speed|sensor|csc|ftms|spin|cycle", RegexOption.IGNORE_CASE)
         private const val PREFS = "bike_bridge"
         private const val KEY_ID = "last_device_id"
         private const val KEY_NAME = "last_device_name"

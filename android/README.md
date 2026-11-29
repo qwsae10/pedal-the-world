@@ -1,5 +1,39 @@
 # Pedal the World: Android wrapper
 
+> **What this tablet turned out to need (29 November 2026).** Some sections further down
+> were written before the app was first run on the bike and still describe the first
+> design, which used Android's built-in WebView. What is true now:
+>
+> - **The engine is GeckoView**, the Firefox engine, carried inside the app. The MYX bike's
+>   screen (model MYX215A, Android 8.1) has Chrome 77 as its WebView and no Play Store to
+>   update it; neither the game nor Google Maps runs on that. The app is about 105 MB
+>   because of the engine.
+> - **The bridge is a small built-in extension** (`app/src/main/assets/bridge`). GeckoView has
+>   no `addJavascriptInterface`, so `content.js` gives the page the same `window.BikeBridge`
+>   object and passes messages to `MainActivity` over a port. The contract in "The JavaScript
+>   bridge" below is unchanged, plus `BikeBridge.refresh()`, which clears the web cache and
+>   reloads when the game sees a newer version published.
+> - **The screen has an on-screen Back/Home bar** drawn by the "Virtual SoftKeys" app, 48dp
+>   over the bottom of everything. The app leaves room for it when that app is installed.
+> - **Built on the Mac with command-line tools:** JDK 21, the Android SDK in
+>   `~/Library/Android/sdk` (platforms 37.0 and 37.2), `./gradlew assembleDebug`. Builds are
+>   signed with this Mac's debug key (`~/.android/debug.keystore`); a build signed with a
+>   different key will refuse to install over it.
+> - **Installing** goes through the Windows laptop that is plugged into the bike:
+>   copy `app/build/outputs/apk/debug/app-debug.apk` there and run
+>   `C:\platform-tools\adb.exe install -r app-debug.apk`.
+> - **Trying web changes on the bike before publishing:** forward the Mac's dev server to
+>   the tablet (`ssh -R 8080:127.0.0.1:8080` to the laptop, then `adb reverse tcp:8080 tcp:8080`)
+>   and start the app with
+>   `adb shell am start -n io.github.qwsae10.pedaltheworld/.MainActivity --es url http://localhost:8080/`.
+>   A page started this way is never cached. Page console output appears in `adb logcat`
+>   under the tag "Isolated Web Content".
+> - **This tablet's `adb shell input swipe` cannot scroll the page** (it stamps every movement
+>   as a new touch). Taps work. Do not conclude from it that scrolling is broken.
+> - **The bike's own app looks for a standard Cycling Speed and Cadence sensor** (service
+>   0x1816), which is what this app reads. The sensor only broadcasts while the pedals turn.
+
+
 A thin Android app for the exercise-bike screen. It shows the web game full screen in a
 WebView and adds a small Bluetooth LE part that finds the bike's sensor and forwards its raw
 notifications to the page. All game logic and all parsing of sensor packets stay in the web

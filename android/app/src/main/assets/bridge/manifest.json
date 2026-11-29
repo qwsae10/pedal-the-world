@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "name": "Pedal the World bridge",
+  "version": "1.0",
+  "description": "Gives the game page window.BikeBridge, the link to the app's Bluetooth side.",
+  "browser_specific_settings": { "gecko": { "id": "bridge@pedaltheworld.example" } },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_start", "all_frames": false }
+  ],
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"]
+}

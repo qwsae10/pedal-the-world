@@ -10,7 +10,7 @@
   --surface: #17263d;
   --surface-2: #213552;
   --surface-3: #2b4368;
-  --glass: rgba(11, 19, 33, 0.74);
+  --glass: rgba(11, 19, 33, 0.84);   /* see-through panels are plain tints: blurring what is behind them is too slow for the bike's screen */
   --panel: var(--glass);
   --panel-solid: var(--surface);
   --text: #f5f8fc;
@@ -87,7 +87,6 @@ h1, h2, p { margin: 0; }
 .panel {
   background: var(--glass); color: var(--text);
   border-radius: var(--radius); padding: 0.6em 1em;
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--shadow);
 }
 .badge { display: inline-block; background: var(--grad); color: var(--accent-text); font-weight: 750; padding: 0.3em 1em; border-radius: 999px; margin-bottom: 0.4em; }
@@ -109,8 +108,9 @@ h1, h2, p { margin: 0; }
 .home-scroll { position: absolute; inset: 0; z-index: 1; overflow: auto; -webkit-overflow-scrolling: touch; display: flex; padding: var(--gap); }
 .home-inner { margin: auto; width: min(880px, 100%); display: flex; flex-direction: column; align-items: center; gap: calc(var(--gap) * 1.3); text-align: center; }
 .home-top { width: 100%; display: flex; justify-content: space-between; align-items: center; }
-.home .btn { background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.home .btn { background: var(--glass); }
 .home .btn:hover { background: rgba(22, 36, 58, 0.86); }
+.home .btn.primary, .home .btn.primary:hover { background: var(--grad); }
 .rider-chip { display: flex; align-items: center; gap: 0.5em; padding: 0.2em 1.1em 0.2em 0.5em; }
 .rider-avatar { font-size: 1.6em; line-height: 1; }
 .hero { display: flex; flex-direction: column; gap: 0.3em; }
@@ -124,8 +124,8 @@ h1, h2, p { margin: 0; }
 .home .start-btn:hover { background: var(--grad); filter: brightness(1.06); }
 .start-title { font-size: clamp(30px, 5.6vmin, 60px); font-weight: 820; letter-spacing: -0.01em; }
 .start-sub { font-size: 0.85em; font-weight: 650; opacity: 0.8; }
-.length-chips { display: flex; gap: 4px; padding: 6px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow-sm); }
-.home .length-chips .choice { background: transparent; backdrop-filter: none; min-width: 5.2em; color: var(--text); }
+.length-chips { display: flex; gap: 4px; padding: 6px; border-radius: 999px; background: var(--glass); box-shadow: var(--shadow-sm); }
+.home .length-chips .choice { background: transparent; min-width: 5.2em; color: var(--text); }
 .home .length-chips .choice.is-chosen { background: #fff; color: #14233a; box-shadow: var(--shadow-sm); }
 .week { display: flex; align-items: center; gap: 0.7em; font-weight: 650; text-shadow: 0 2px 8px rgba(3, 8, 16, 0.8); }
 .week-dots { display: inline-flex; gap: 6px; }
@@ -161,7 +161,7 @@ h1, h2, p { margin: 0; }
 .page-title { font-size: clamp(28px, 5vmin, 54px); font-weight: 820; letter-spacing: -0.02em; }
 .page-count { margin-left: auto; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .settings-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--gap) * 0.4) var(--gap) calc(var(--gap) * 2); display: flex; flex-direction: column; gap: var(--gap); align-items: center; }
-.setting-group { width: min(1040px, 100%); padding: 1em 1.2em 1.1em; background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.setting-group { width: min(1040px, 100%); padding: 1em 1.2em 1.1em; background: var(--surface); }
 .setting-group-title { font-size: 0.75em; font-weight: 750; color: var(--accent); text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 0.6em; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); padding: 0.55em 0; border-top: 1px solid var(--line); }
 .setting-group-title + .setting, .setting-text + .setting { border-top: 0; }
@@ -243,7 +243,7 @@ h1, h2, p { margin: 0; }
 .pano { position: absolute; inset: 0; background: #1b2733; overflow: hidden; }
 .ride-ui { position: absolute; inset: 0; z-index: 10; pointer-events: none; padding: var(--gap); }
 .ride-ui > * { pointer-events: auto; position: absolute; }
-.ride-ui .btn { background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.ride-ui .btn { background: var(--glass); }
 .ride-ui .btn.primary, .ride-ui .btn.is-chosen { background: var(--grad); }
 
 .topleft { top: var(--gap); left: var(--gap); }
@@ -333,9 +333,9 @@ h1, h2, p { margin: 0; }
 
 /* ---- overlays: paused, question, answer, summary ---- */
 .overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: var(--gap); overflow: auto; }
-.overlay-dim { background: rgba(6, 11, 20, 0.66); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.overlay-dim { background: rgba(6, 11, 20, 0.74); }
 .overlay-soft { background: rgba(6, 11, 20, 0.4); }
-.overlay-panel, .guess-panel { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; text-align: center; padding: clamp(18px, 3.2vmin, 40px); max-width: min(960px, 100%); border-radius: 36px; box-shadow: 0 30px 80px rgba(2, 7, 15, 0.7); }
+.overlay-panel, .guess-panel { background: var(--surface); text-align: center; padding: clamp(18px, 3.2vmin, 40px); max-width: min(960px, 100%); border-radius: 36px; box-shadow: 0 30px 80px rgba(2, 7, 15, 0.7); }
 .overlay-panel h2 { font-size: clamp(28px, 5vmin, 56px); font-weight: 820; letter-spacing: -0.02em; margin-bottom: 0.3em; }
 .overlay-panel p { font-size: 1.15em; }
 .guess-panel { width: min(1000px, 100%); max-height: 100%; overflow: auto; }

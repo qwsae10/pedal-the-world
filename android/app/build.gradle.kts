@@ -12,14 +12,19 @@ val debugGameUrl: String = providers.gradleProperty("pedal.debugGameUrl").getOrE
 
 android {
     namespace = "io.github.qwsae10.pedaltheworld"
-    compileSdk = 37
+    // 37.2: the newest AndroidX libraries GeckoView brings in need it to compile against.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "io.github.qwsae10.pedaltheworld"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+        // The bike's screen is 64-bit ARM. One ABI keeps the app near 100 MB instead of several times that.
+        ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "GAME_URL", "\"$hostedGameUrl\"")
     }
 
@@ -37,6 +42,12 @@ android {
         }
     }
 
+    // Store the engine's native libraries compressed: the app is about half the
+    // size to copy to the bike, at the cost of a slower first start after install.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -46,4 +57,7 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.activity:activity:1.13.0")
+    // The bike's built-in WebView is Chrome 77 (2019) with no way to update it, and
+    // neither the game nor Google Maps runs on it. So the app brings its own engine.
+    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:161.0.20261118180411")
 }

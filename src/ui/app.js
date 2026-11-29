@@ -38,7 +38,12 @@ export function createApp(root) {
     if (screen.focus) screen.focus();
   }
   const nav = {
-    home: () => { show(createHomeScreen(ctx, nav)); atHome = true; },
+    home: () => {
+      show(createHomeScreen(ctx, nav));
+      atHome = true;
+      // The menu is the one safe place to restart onto a newer version.
+      if (ctx.updater) ctx.updater.check();
+    },
     /** minutes: length of the ride, 0 = no limit */
     ride: (minutes) => show(createRideScreen(ctx, minutes, nav)),
     settings: () => show(createSettingsScreen(ctx, nav)),

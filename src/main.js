@@ -7,6 +7,7 @@ import { createApp, createLoadingScreen } from './ui/app.js';
 import { createSound } from './ui/sound.js';
 import { createBikeSensor } from './ui/bikeSensor.js';
 import { createMusic } from './ui/music.js';
+import { createUpdater } from './ui/updater.js';
 
 function makeStore() {
   try {
@@ -27,6 +28,7 @@ async function loadCountries() {
   return createCountryIndex(await res.json());
 }
 
+const updater = createUpdater();
 const app = createApp(document.getElementById('app'));
 const loading = createLoadingScreen(config.APP_NAME);
 app.show(loading);
@@ -44,6 +46,7 @@ async function boot() {
       sound: createSound({ volume: config.SOUND_VOLUME, muted: !profiles.settings().sound }),
       sensor: createBikeSensor({ metresPerCrankRev: profiles.settings().gearM }),
       music: createMusic({ tracks: config.MUSIC_TRACKS, level: profiles.settings().music }),
+      updater,
       config,
     });
   } catch (e) {
