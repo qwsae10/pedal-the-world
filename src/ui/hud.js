@@ -2,7 +2,8 @@
 import { el } from './dom.js';
 import { formatSpeed, formatDistance, formatDuration, speedUnitLabel, distanceUnitLabel } from './format.js';
 
-export function createHud(units) {
+/** @param {string} units @param {{timeLabel?: string}} [opts] */
+export function createHud(units, { timeLabel = 'Time' } = {}) {
   const tile = (label, unit) => {
     const value = el('span', { class: 'hud-value' }, '0');
     const unitEl = el('span', { class: 'hud-unit' }, unit);
@@ -10,14 +11,14 @@ export function createHud(units) {
   };
   const speed = tile('Speed', speedUnitLabel(units));
   const distance = tile('Distance', distanceUnitLabel(units));
-  const time = tile('Time', '');
+  const time = tile(timeLabel, '');
   time.value.textContent = '0:00';
   const root = el('div', { class: 'panel hud', role: 'group', 'aria-label': 'Ride numbers' }, speed.root, distance.root, time.root);
   const set = (t, text) => { if (t.text !== text) { t.text = text; t.value.textContent = text; } };
 
   return {
     root,
-    /** Speed in m/s, distance in metres, time in ms (session totals). */
+    /** Speed in m/s, distance in metres, and the time to show in ms (elapsed, or left on the clock). */
     update({ speedMps, distanceM, elapsedMs }) {
       // Called many times a second: only touch the page when a number changes.
       set(speed, formatSpeed(speedMps, units));

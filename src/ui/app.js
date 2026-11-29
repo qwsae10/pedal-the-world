@@ -2,6 +2,8 @@
 import { el, button } from './dom.js';
 import { createHomeScreen } from './home.js';
 import { createRideScreen } from './rideScreen.js';
+import { createSettingsScreen } from './settingsScreen.js';
+import { createRidersScreen } from './ridersScreen.js';
 
 /** Loading screen with an optional error and Retry button. */
 export function createLoadingScreen(appName) {
@@ -33,8 +35,10 @@ export function createApp(root) {
   }
   const nav = {
     home: () => show(createHomeScreen(ctx, nav)),
-    explore: () => show(createRideScreen(ctx, 'explore', nav)),
-    guess: () => show(createRideScreen(ctx, 'guess', nav)),
+    /** minutes: length of the ride, 0 = no limit */
+    ride: (minutes) => show(createRideScreen(ctx, minutes, nav)),
+    settings: () => show(createSettingsScreen(ctx, nav)),
+    riders: () => show(createRidersScreen(ctx, nav)),
   };
   return {
     show,

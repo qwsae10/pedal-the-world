@@ -1,31 +1,17 @@
-// The ride style setting: one button per style, remembered between visits.
+// The ride style choice: one button per style and a line saying what the
+// chosen one does. Where the choice is saved is up to the caller.
 import { el } from './dom.js';
-
-const STYLE_KEY = 'bikeapp.rideStyle.v1';
-
-export function loadRideStyle(config) {
-  const ids = (config.RIDE_STYLES || []).map((s) => s.id);
-  try {
-    const v = localStorage.getItem(STYLE_KEY);
-    if (ids.includes(v)) return v;
-  } catch (e) { /* storage blocked */ }
-  return ids.includes(config.DEFAULT_RIDE_STYLE) ? config.DEFAULT_RIDE_STYLE : ids[0];
-}
-
-function saveRideStyle(id) {
-  try { localStorage.setItem(STYLE_KEY, id); } catch (e) { /* storage blocked */ }
-}
 
 /**
  * @param {object} config
- * @param {(id: string) => void} [onPick]  called after the choice is saved
+ * @param {string} current   the style chosen now (an id from config.RIDE_STYLES)
+ * @param {(id: string) => void} [onPick]
  */
-export function createStylePicker(config, onPick = () => {}) {
-  let current = loadRideStyle(config);
+export function createStylePicker(config, current, onPick = () => {}) {
   const text = el('p', { class: 'style-text' });
   const buttons = config.RIDE_STYLES.map((s) => el('button', {
     type: 'button', class: 'btn style-btn', 'data-id': s.id,
-    onclick: () => { if (s.id === current) return; current = s.id; saveRideStyle(s.id); render(); onPick(s.id); },
+    onclick: () => { if (s.id === current) return; current = s.id; render(); onPick(s.id); },
   }, s.name));
 
   function render() {
@@ -34,7 +20,8 @@ export function createStylePicker(config, onPick = () => {}) {
       b.classList.toggle('is-chosen', on);
       b.setAttribute('aria-pressed', String(on));
     }
-    text.textContent = config.RIDE_STYLES.find((s) => s.id === current).text;
+    const chosen = config.RIDE_STYLES.find((s) => s.id === current);
+    text.textContent = chosen ? chosen.text : '';
   }
   render();
 

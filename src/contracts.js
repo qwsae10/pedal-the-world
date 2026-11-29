@@ -198,32 +198,59 @@
  */
 
 /**
- * Guess the World game snapshot.
- * @typedef {Object} GuessGameState
- * @property {'riding'|'guessing'|'reveal'|'finished'} phase
- * @property {number} roundIndex        0-based
- * @property {number} roundCount
- * @property {number} roundDistanceM    distance to ride before guessing
- * @property {number} roundProgressM    distance ridden this round
- * @property {Country[]} options        answer options, shown in 'guessing' and 'reveal'
- * @property {Country|null} answer      correct country, only set in 'reveal' and 'finished'
- * @property {Country|null} guess       the rider's pick for this round
- * @property {number} score
- * @property {number} streak
- * @property {RoundResult[]} results
+ * World Tour snapshot (src/core/tourGame.js).
+ * @typedef {Object} TourState
+ * @property {'travelling'|'riding'|'question'|'reveal'|'staying'|'finished'} phase
+ *   travelling: a new place is needed (call startLeg). riding: on the way to the
+ *   question. question: choices on screen. reveal: answer shown. staying: riding
+ *   on after the answer, no question. finished: the ride is over.
+ * @property {number} legIndex          0-based count of legs started; -1 before the first
+ * @property {number} legLengthM        metres pedalled from the start of a leg to its question
+ * @property {number} legProgressM      metres pedalled this leg
+ * @property {Country[]} choices        choices still on the board, in a fixed order
+ * @property {number} pointsNow         what a right answer would score now, streak included
+ * @property {Country|null} answer      the country, set only in 'reveal' and 'staying'
+ * @property {Country|null} guess       her pick, set with answer
+ * @property {boolean|null} correct
+ * @property {number} lastPoints        points the last answer earned
+ * @property {number} score             answerPoints + distancePoints
+ * @property {number} answerPoints
+ * @property {number} distancePoints
+ * @property {number} streak            right answers in a row
+ * @property {number} bestStreak
+ * @property {number} multiplier        streak multiplier the next right answer would get
+ * @property {number} pedalledM         metres really pedalled this ride
+ * @property {number} elapsedMs         time spent riding (pauses and questions excluded)
+ * @property {number|null} rideLengthMs null = no limit
+ * @property {number|null} remainingMs  time left on the clock; null = no limit
+ * @property {boolean} timeUp           the clock has run out; the leg in hand is the last
+ * @property {LegResult[]} results
  */
 
 /**
- * @typedef {Object} RoundResult
+ * @typedef {Object} LegResult
  * @property {Country} answer
- * @property {Country|null} guess
+ * @property {Country} guess
  * @property {boolean} correct
  * @property {number} points
+ * @property {number} choices   how many choices were on the board when she answered
+ * @property {number} legM      metres pedalled before she answered
  */
 
 /**
- * Scoring is a swappable function so the rule can change later.
- * @typedef {(input: {correct: boolean, streak: number, answer: Country, guess: Country|null}) => number} ScoreRule
+ * @typedef {Object} TourGame
+ * @property {() => TourState} getState
+ * @property {(listener: (state: TourState) => void) => (() => void)} onState
+ * @property {() => Promise<Drop|null>} startLeg
+ *   Finds the next place (phase 'travelling' only). null if the ride ended meanwhile.
+ * @property {(totals: {pedalledM: number, elapsedMs: number}) => void} update
+ *   The ride's running totals. Removes choices, asks the question at the
+ *   milestone and ends a stay when the clock runs out.
+ * @property {() => boolean} guessNow     answer before the milestone
+ * @property {(code: string) => boolean} submitGuess
+ * @property {() => boolean} stay         after the answer: keep riding this road
+ * @property {() => boolean} flyOn        after the answer or a stay: new country, or the end if time is up
+ * @property {() => boolean} finish       end the ride now
  */
 
 /**

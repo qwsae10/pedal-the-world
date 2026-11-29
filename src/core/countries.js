@@ -1,5 +1,5 @@
 // Country lookup, random points and answer options. Pure: the data array is injected.
-import { pointInGeometry } from './geo.js';
+import { pointInGeometry, haversineM } from './geo.js';
 
 /** @typedef {import('../contracts.js').Country} Country */
 /** @typedef {import('../contracts.js').LatLng} LatLng */
@@ -23,6 +23,9 @@ export const PLAYABLE_CODES = [
   // Oceania
   'AU', 'NZ',
 ];
+
+/** How alike the wrong answers are, easiest first. */
+export const OPTION_DIFFICULTIES = ['easy', 'normal', 'hard'];
 
 /** Seeded deterministic rng in [0,1). */
 export function mulberry32(seed) {
@@ -123,15 +126,71 @@ export function createCountryIndex(data) {
     return pt;
   }
 
-  /** @returns {Country[]} the answer plus count-1 distractors, shuffled */
-  function pickOptions(answer, count, rng) {
+  // Filled lazily so startup on a slow tablet skips any all-pairs distance work.
+  const nearestCache = new Map();
+
+  /** Playable codes other than `code`, nearest mainland first. */
+  function nearestPlayable(code) {
+    let list = nearestCache.get(code);
+    if (!list) {
+      const here = centreOf(code);
+      list = playableCodes
+        .filter((c) => c !== code)
+        .map((c) => ({ c, d: haversineM(here, centreOf(c)) }))
+        .sort((a, b) => a.d - b.d || (a.c < b.c ? -1 : 1))
+        .map((x) => x.c);
+      nearestCache.set(code, list);
+    }
+    return list;
+  }
+
+  /** Adds codes from `from` (shuffled) to `chosen` until it holds `want`. */
+  function fill(chosen, from, want, rng) {
+    for (const c of shuffle(from.slice(), rng)) {
+      if (chosen.size >= want) break;
+      chosen.add(c);
+    }
+  }
+
+  /**
+   * The answer plus count-1 wrong choices, shuffled.
+   * 'easy' takes wrong choices from other continents, 'hard' from the nearest
+   * countries, 'normal' (also any unknown value) mixes about half same-continent.
+   * @param {Country|string} answer
+   * @param {number} count
+   * @param {() => number} rng
+   * @param {string} [difficulty]
+   * @returns {Country[]}
+   */
+  function pickOptions(answer, count, rng, difficulty = 'normal') {
     const code = typeof answer === 'string' ? answer : answer.code;
     const ans = getCountry(code);
     if (!ans) throw new Error('Unknown country code: ' + code);
     const pool = playableCodes.filter((c) => c !== code);
+    const want = count - 1;
+    if (difficulty === 'easy' || difficulty === 'hard') {
+      const chosen = new Set();
+      if (difficulty === 'easy') {
+        const others = shuffle(pool.filter((c) => byCode.get(c).country.continent !== ans.continent), rng);
+        // One per continent first, so a beginner sees choices that look nothing alike.
+        const used = new Set();
+        for (const c of others) {
+          const cont = byCode.get(c).country.continent;
+          if (chosen.size >= want) break;
+          if (!used.has(cont)) { used.add(cont); chosen.add(c); }
+        }
+        fill(chosen, others, want, rng);
+      } else {
+        // A few spare neighbours so one country does not always get the same wrong answers.
+        fill(chosen, nearestPlayable(code).slice(0, count + 3), want, rng);
+      }
+      // Top up from anywhere when the preferred pool runs short.
+      if (chosen.size < want) fill(chosen, pool, want, rng);
+      return shuffle([ans, ...[...chosen].map((c) => byCode.get(c).country)], rng);
+    }
+    // Normal: kept exactly as before so the same rng gives the same options.
     const same = pool.filter((c) => byCode.get(c).country.continent === ans.continent);
     const chosen = new Set();
-    const want = count - 1;
     const takeSame = Math.min(Math.ceil(want / 2), same.length);
     for (const c of shuffle(same.slice(), rng)) {
       if (chosen.size >= takeSame) break;
@@ -145,9 +204,27 @@ export function createCountryIndex(data) {
     return shuffle(options, rng);
   }
 
+  /** Outer rings of a country's outline, as [[lng, lat], ...] each; empty if unknown. */
+  function outline(code) {
+    const e = byCode.get(code);
+    return e ? e.parts.map((p) => p.geometry.coordinates[0]) : [];
+  }
+
+  /** Middle of the country's largest piece (its mainland), for a map marker. */
+  function centreOf(code) {
+    const e = byCode.get(code);
+    if (!e) return null;
+    let big = e.parts[0];
+    for (const p of e.parts) if (p.area > big.area) big = p;
+    return { lat: (big.bbox[1] + big.bbox[3]) / 2, lng: (big.bbox[0] + big.bbox[2]) / 2 };
+  }
+
   return {
     countryAt,
     getCountry,
+    outline,
+    centreOf,
+    allCodes: entries.map((e) => e.country.code),
     randomPointIn,
     pickOptions,
     playableCodes,

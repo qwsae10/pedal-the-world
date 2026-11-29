@@ -2,8 +2,9 @@
 import * as config from './config.js';
 import { loadGoogleMaps, createGooglePanoProvider } from './maps/googlePano.js';
 import { createCountryIndex } from './core/countries.js';
-import { createStats } from './core/storage.js';
+import { createProfileStore } from './core/profiles.js';
 import { createApp, createLoadingScreen } from './ui/app.js';
+import { createSound } from './ui/sound.js';
 
 function makeStore() {
   try {
@@ -32,11 +33,13 @@ async function boot() {
   loading.showLoading();
   try {
     const [maps, countries] = await Promise.all([loadGoogleMaps(config.GOOGLE_MAPS_API_KEY), loadCountries()]);
+    const profiles = createProfileStore(makeStore());
     app.ready({
       maps,
       countries,
       provider: createGooglePanoProvider(maps),
-      stats: createStats(makeStore()),
+      profiles,
+      sound: createSound({ volume: config.SOUND_VOLUME, muted: !profiles.settings().sound }),
       config,
     });
   } catch (e) {

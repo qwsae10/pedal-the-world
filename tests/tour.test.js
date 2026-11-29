@@ -1,0 +1,250 @@
+import { test, assert, assertEqual } from './harness.js';
+import data from '../src/data/countries.js';
+import { createCountryIndex, mulberry32 } from '../src/core/countries.js';
+import { createTourGame } from '../src/core/tourGame.js';
+
+const countries = createCountryIndex(data);
+const CONFIG = {
+  LEG_LENGTH_M: 300, CHOICES_START: 6, CHOICES_END: 3,
+  POINTS_BASE: 100, POINTS_PER_EXTRA_CHOICE: 50,
+  STREAK_MULTIPLIERS: [[5, 2], [3, 1.5]], DISTANCE_POINT_M: 10,
+};
+
+/** Drops the rider in the given countries, in order, and records what was excluded. */
+function fakeDropper(codes) {
+  let i = 0;
+  const calls = [];
+  return {
+    calls,
+    async drop({ excludeCodes = [] } = {}) {
+      calls.push(excludeCodes.slice());
+      const country = countries.getCountry(codes[i++ % codes.length]);
+      return { pano: { id: `p-${country.code}`, lat: 0, lng: 0, links: [{ id: 'n', heading: 0 }] }, country };
+    },
+  };
+}
+
+function newGame(opts = {}) {
+  const dropper = fakeDropper(opts.codes || ['FR', 'JP', 'BR', 'KE', 'AU', 'US', 'IN', 'ES']);
+  const game = createTourGame({ dropper, countries, rng: mulberry32(7), rideMinutes: opts.rideMinutes || 0, config: { ...CONFIG, ...opts.config } });
+  return { game, dropper };
+}
+
+/** Answers the current question right or wrong. */
+function answer(game, answerCode, right) {
+  const st = game.getState();
+  const pick = right ? answerCode : st.choices.find((c) => c.code !== answerCode).code;
+  assert(game.submitGuess(pick), 'guess accepted');
+  return game.getState();
+}
+
+test('tour: a leg starts with every choice and hides the answer', async () => {
+  const { game } = newGame();
+  assertEqual(game.getState().phase, 'travelling');
+  const drop = await game.startLeg();
+  const st = game.getState();
+  assertEqual(drop.country.code, 'FR');
+  assertEqual(st.phase, 'riding');
+  assertEqual(st.choices.length, 6);
+  assert(st.choices.some((c) => c.code === 'FR'), 'the answer is among the choices');
+  assertEqual(st.answer, null);
+  assertEqual(st.pointsNow, 250);
+});
+
+test('tour: pedalling removes wrong choices and lowers the prize, never the answer', async () => {
+  const { game } = newGame();
+  await game.startLeg();
+  const seen = [];
+  for (const m of [0, 50, 99, 100, 150, 200, 299]) {
+    game.update({ pedalledM: m, elapsedMs: m * 100 });
+    const st = game.getState();
+    assert(st.choices.some((c) => c.code === 'FR'), `answer still there at ${m} m`);
+    seen.push([st.choices.length, st.pointsNow]);
+  }
+  assertEqual(seen, [[6, 250], [6, 250], [6, 250], [5, 200], [5, 200], [4, 150], [4, 150]]);
+  assertEqual(game.getState().phase, 'riding');
+});
+
+test('tour: the milestone asks the question with the fewest choices', async () => {
+  const { game } = newGame();
+  await game.startLeg();
+  game.update({ pedalledM: 300, elapsedMs: 60000 });
+  let st = game.getState();
+  assertEqual(st.phase, 'question');
+  assertEqual(st.choices.length, 3);
+  assertEqual(st.pointsNow, 100);
+  st = answer(game, 'FR', true);
+  assertEqual(st.phase, 'reveal');
+  assertEqual(st.correct, true);
+  assertEqual(st.answer.code, 'FR');
+  assertEqual(st.lastPoints, 100);
+  assertEqual(st.score, 100 + 30, 'answer points plus 1 per 10 m');
+});
+
+test('tour: guessing early scores more', async () => {
+  const { game } = newGame();
+  await game.startLeg();
+  game.update({ pedalledM: 20, elapsedMs: 4000 });
+  assert(game.guessNow());
+  assertEqual(game.getState().phase, 'question');
+  const st = answer(game, 'FR', true);
+  assertEqual(st.lastPoints, 250);
+  assertEqual(st.results[0].choices, 6);
+});
+
+test('tour: a wrong answer scores nothing and resets the streak, and the ride goes on', async () => {
+  const { game } = newGame();
+  let m = 0;
+  const codes = ['FR', 'JP', 'BR', 'KE'];
+  const points = [];
+  for (let i = 0; i < 4; i++) {
+    await game.startLeg();
+    m += 300;
+    game.update({ pedalledM: m, elapsedMs: m * 100 });
+    const st = answer(game, codes[i], i !== 2);
+    points.push([st.lastPoints, st.streak]);
+    assert(game.flyOn());
+    assertEqual(game.getState().phase, 'travelling');
+  }
+  // third right answer in a row would be x1.5; here the third is wrong
+  assertEqual(points, [[100, 1], [100, 2], [0, 0], [100, 1]]);
+  assertEqual(game.getState().bestStreak, 2);
+});
+
+test('tour: streaks multiply the prize at 3 and 5 in a row', async () => {
+  const { game } = newGame();
+  const codes = ['FR', 'JP', 'BR', 'KE', 'AU', 'US'];
+  let m = 0;
+  const got = [];
+  for (const code of codes) {
+    await game.startLeg();
+    m += 300;
+    game.update({ pedalledM: m, elapsedMs: m * 100 });
+    got.push(answer(game, code, true).lastPoints);
+    game.flyOn();
+  }
+  assertEqual(got, [100, 100, 150, 150, 200, 200]);
+});
+
+test('tour: each leg avoids countries already visited', async () => {
+  const { game, dropper } = newGame();
+  let m = 0;
+  for (const code of ['FR', 'JP', 'BR']) {
+    await game.startLeg();
+    m += 300;
+    game.update({ pedalledM: m, elapsedMs: m * 100 });
+    answer(game, code, true);
+    game.flyOn();
+  }
+  assertEqual(dropper.calls, [[], ['FR'], ['FR', 'JP']]);
+});
+
+test('tour: staying keeps the country, scores distance and asks nothing more', async () => {
+  const { game } = newGame();
+  await game.startLeg();
+  game.update({ pedalledM: 300, elapsedMs: 60000 });
+  answer(game, 'FR', true);
+  assert(game.stay());
+  let st = game.getState();
+  assertEqual(st.phase, 'staying');
+  assertEqual(st.answer.code, 'FR');
+  game.update({ pedalledM: 2300, elapsedMs: 400000 });
+  st = game.getState();
+  assertEqual(st.phase, 'staying');
+  assertEqual(st.score, 100 + 230);
+  assert(!game.guessNow());
+  assert(game.flyOn());
+  assertEqual(game.getState().phase, 'travelling');
+  await game.startLeg();
+  assertEqual(game.getState().legProgressM, 0, 'the new leg counts from where she is now');
+  game.update({ pedalledM: 2400, elapsedMs: 420000 });
+  assertEqual(game.getState().legProgressM, 100);
+});
+
+test('tour: when the clock runs out she finishes the leg in hand, then the ride ends', async () => {
+  const { game } = newGame({ rideMinutes: 1 });
+  await game.startLeg();
+  game.update({ pedalledM: 150, elapsedMs: 59000 });
+  let st = game.getState();
+  assertEqual(st.remainingMs, 1000);
+  assertEqual(st.timeUp, false);
+  game.update({ pedalledM: 200, elapsedMs: 61000 });
+  st = game.getState();
+  assertEqual(st.timeUp, true);
+  assertEqual(st.remainingMs, 0);
+  assertEqual(st.phase, 'riding', 'still riding to the question');
+  game.update({ pedalledM: 300, elapsedMs: 90000 });
+  answer(game, 'FR', true);
+  assert(!game.stay(), 'no staying after time is up');
+  assert(game.flyOn());
+  assertEqual(game.getState().phase, 'finished');
+});
+
+test('tour: the clock ends a stay at once', async () => {
+  const { game } = newGame({ rideMinutes: 2 });
+  await game.startLeg();
+  game.update({ pedalledM: 300, elapsedMs: 60000 });
+  answer(game, 'FR', false);
+  game.stay();
+  game.update({ pedalledM: 500, elapsedMs: 119000 });
+  assertEqual(game.getState().phase, 'staying');
+  game.update({ pedalledM: 520, elapsedMs: 120000 });
+  assertEqual(game.getState().phase, 'finished');
+});
+
+test('tour: a ride with no limit never runs out, and End ride finishes it', async () => {
+  const { game } = newGame();
+  await game.startLeg();
+  game.update({ pedalledM: 100, elapsedMs: 5 * 3600000 });
+  const st = game.getState();
+  assertEqual(st.remainingMs, null);
+  assertEqual(st.timeUp, false);
+  assert(game.finish());
+  assertEqual(game.getState().phase, 'finished');
+  assert(!game.finish());
+});
+
+test('tour: ending the ride while a place is loading leaves it ended', async () => {
+  const { game } = newGame();
+  const loading = game.startLeg();
+  game.finish();
+  assertEqual(await loading, null);
+  assertEqual(game.getState().phase, 'finished');
+});
+
+test('tour: the choices settings are honoured', async () => {
+  const { game } = newGame({ config: { CHOICES_START: 4, CHOICES_END: 2, LEG_LENGTH_M: 200 } });
+  await game.startLeg();
+  assertEqual(game.getState().choices.length, 4);
+  game.update({ pedalledM: 100, elapsedMs: 1000 });
+  assertEqual(game.getState().choices.length, 3);
+  game.update({ pedalledM: 200, elapsedMs: 2000 });
+  assertEqual(game.getState().choices.length, 2);
+  assertEqual(game.getState().phase, 'question');
+});
+
+test('tour: listeners hear every change and never see the answer early', async () => {
+  const { game } = newGame();
+  const phases = [];
+  let leaked = false;
+  game.onState((st) => {
+    phases.push(st.phase);
+    if ((st.phase === 'riding' || st.phase === 'question') && st.answer) leaked = true;
+  });
+  await game.startLeg();
+  game.update({ pedalledM: 300, elapsedMs: 60000 });
+  answer(game, 'FR', true);
+  game.flyOn();
+  assertEqual(phases, ['riding', 'question', 'reveal', 'travelling']);
+  assert(!leaked);
+});
+
+test('tour: the wrong-answer difficulty setting reaches the choices', async () => {
+  const continents = async (difficulty) => {
+    const { game } = newGame({ config: { OPTION_DIFFICULTY: difficulty } });
+    await game.startLeg();
+    return game.getState().choices.filter((c) => c.code !== 'FR').map((c) => c.continent);
+  };
+  assert((await continents('easy')).every((c) => c !== 'Europe'), 'easy: nothing else from Europe');
+  assert((await continents('hard')).every((c) => c === 'Europe'), 'hard: France\'s neighbours');
+});

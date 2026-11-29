@@ -1,0 +1,222 @@
+// World Tour: the game. A ride is a string of legs. Each leg drops the rider in
+// a country and ends in a question: which country is this? The further she
+// pedals, the fewer wrong choices are left and the fewer points a right answer
+// is worth. After the answer she flies on to a new country or stays a while.
+// A timed ride ends when the clock runs out and the leg in hand is answered.
+//
+// Pure logic: the UI feeds it the distance pedalled and the riding time, and
+// drives the ride engine from the phases it reports.
+import * as defaults from '../config.js';
+
+/** @typedef {import('../contracts.js').TourState} TourState */
+/** @typedef {import('../contracts.js').Country} Country */
+
+/**
+ * @param {Object} deps
+ * @param {{drop: (o: {excludeCodes?: string[]}) => Promise<import('../contracts.js').Drop>}} deps.dropper
+ * @param {ReturnType<import('./countries.js').createCountryIndex>} deps.countries
+ * @param {() => number} deps.rng
+ * @param {number} [deps.rideMinutes]  length of the ride; 0 or missing = no limit
+ * @param {object} [deps.config] overrides for the World Tour constants in src/config.js
+ * @returns {import('../contracts.js').TourGame}
+ */
+export function createTourGame({ dropper, countries, rng, rideMinutes = 0, config = {} }) {
+  const cfg = {
+    LEG_LENGTH_M: defaults.LEG_LENGTH_M,
+    CHOICES_START: defaults.CHOICES_START,
+    CHOICES_END: defaults.CHOICES_END,
+    OPTION_DIFFICULTY: defaults.OPTION_DIFFICULTY,
+    POINTS_BASE: defaults.POINTS_BASE,
+    POINTS_PER_EXTRA_CHOICE: defaults.POINTS_PER_EXTRA_CHOICE,
+    STREAK_MULTIPLIERS: defaults.STREAK_MULTIPLIERS,
+    DISTANCE_POINT_M: defaults.DISTANCE_POINT_M,
+    ...config,
+  };
+  const choicesEnd = Math.max(2, Math.floor(cfg.CHOICES_END));
+  const choicesStart = Math.max(choicesEnd, Math.floor(cfg.CHOICES_START));
+  const rideLengthMs = rideMinutes > 0 ? rideMinutes * 60000 : null;
+
+  const listeners = new Set();
+  let used = [];
+  let drop = null;             // this leg's place; the answer stays hidden until the reveal
+  let options = [];            // every choice this leg started with, in display order
+  let dropOrder = [];          // wrong choices in the order they fall away
+  let legBaseM = 0;
+  let starting = false;
+
+  let phase = 'travelling';
+  let legIndex = -1;
+  let legProgressM = 0;
+  let pedalledM = 0;
+  let elapsedMs = 0;
+  let answerPoints = 0;
+  let streak = 0;
+  let bestStreak = 0;
+  let guess = null;
+  let lastPoints = 0;
+  const results = [];
+
+  const multiplierFor = (n) => {
+    for (const [need, mult] of cfg.STREAK_MULTIPLIERS) if (n >= need) return mult;
+    return 1;
+  };
+  const timeUp = () => rideLengthMs !== null && elapsedMs >= rideLengthMs;
+  const distancePoints = () => Math.floor(pedalledM / cfg.DISTANCE_POINT_M);
+
+  function choicesLeft() {
+    const drops = choicesStart - choicesEnd;
+    if (drops <= 0 || !(cfg.LEG_LENGTH_M > 0)) return choicesEnd;
+    const fallen = Math.floor((legProgressM / cfg.LEG_LENGTH_M) * drops + 1e-9);
+    return Math.max(choicesEnd, choicesStart - fallen);
+  }
+  function choices() {
+    const gone = new Set(dropOrder.slice(0, options.length - choicesLeft()).map((c) => c.code));
+    return options.filter((c) => !gone.has(c.code));
+  }
+  /** What a right answer would score now, streak included. */
+  function pointsNow() {
+    const raw = cfg.POINTS_BASE + cfg.POINTS_PER_EXTRA_CHOICE * (choicesLeft() - choicesEnd);
+    return Math.round(raw * multiplierFor(streak + 1));
+  }
+
+  /** @returns {TourState} */
+  function snapshot() {
+    const revealed = phase === 'reveal' || phase === 'staying';
+    const onLeg = phase === 'riding' || phase === 'question' || revealed;
+    return {
+      phase,
+      legIndex,
+      legLengthM: cfg.LEG_LENGTH_M,
+      legProgressM,
+      choices: onLeg ? choices() : [],
+      pointsNow: phase === 'riding' || phase === 'question' ? pointsNow() : 0,
+      answer: revealed && drop ? drop.country : null,
+      guess: revealed ? guess : null,
+      correct: revealed && drop && guess ? guess.code === drop.country.code : null,
+      lastPoints: revealed ? lastPoints : 0,
+      score: answerPoints + distancePoints(),
+      answerPoints,
+      distancePoints: distancePoints(),
+      streak,
+      bestStreak,
+      multiplier: multiplierFor(streak + 1),
+      pedalledM,
+      elapsedMs,
+      rideLengthMs,
+      remainingMs: rideLengthMs === null ? null : Math.max(0, rideLengthMs - elapsedMs),
+      timeUp: timeUp(),
+      results: results.slice(),
+    };
+  }
+  const emit = () => { const st = snapshot(); for (const l of [...listeners]) l(st); };
+
+  return {
+    getState: snapshot,
+
+    onState(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    /** Finds the next place. Resolves with the drop, or null if the ride ended meanwhile. */
+    async startLeg() {
+      if (phase !== 'travelling' || starting) throw new Error('Cannot start a leg now');
+      starting = true;
+      try {
+        // Once nearly every country has been used, start the list again.
+        if (used.length >= countries.playableCodes.length - 1) used = used.slice(-1);
+        const d = await dropper.drop({ excludeCodes: used });
+        if (phase !== 'travelling') return null;
+        drop = d;
+        used.push(d.country.code);
+        options = countries.pickOptions(d.country, choicesStart, rng, cfg.OPTION_DIFFICULTY);
+        const wrong = options.filter((c) => c.code !== d.country.code);
+        for (let i = wrong.length - 1; i > 0; i--) {
+          const j = Math.floor(rng() * (i + 1));
+          [wrong[i], wrong[j]] = [wrong[j], wrong[i]];
+        }
+        dropOrder = wrong;
+        legIndex++;
+        legBaseM = pedalledM;
+        legProgressM = 0;
+        guess = null;
+        lastPoints = 0;
+        phase = 'riding';
+        emit();
+        return d;
+      } finally {
+        starting = false;
+      }
+    },
+
+    /**
+     * Feed the ride's running totals: metres really pedalled and time spent
+     * riding (paused and question time excluded). Both only ever go up.
+     */
+    update({ pedalledM: m, elapsedMs: ms }) {
+      if (phase !== 'riding' && phase !== 'staying') return;
+      if (m > pedalledM) pedalledM = m;
+      if (ms > elapsedMs) elapsedMs = ms;
+      if (phase === 'staying') {
+        // Nothing left to answer here, so the ride ends as soon as the clock does.
+        if (timeUp()) phase = 'finished';
+      } else {
+        legProgressM = Math.min(cfg.LEG_LENGTH_M, Math.max(0, pedalledM - legBaseM));
+        if (legProgressM >= cfg.LEG_LENGTH_M) phase = 'question';
+      }
+      emit();
+    },
+
+    /** "I know it!": answer before the milestone, with more choices and more points. */
+    guessNow() {
+      if (phase !== 'riding') return false;
+      phase = 'question';
+      emit();
+      return true;
+    },
+
+    submitGuess(code) {
+      if (phase !== 'question') return false;
+      const board = choices();
+      const picked = board.find((c) => c.code === code);
+      if (!picked) return false;
+      const correct = picked.code === drop.country.code;
+      lastPoints = correct ? pointsNow() : 0;
+      streak = correct ? streak + 1 : 0;
+      if (streak > bestStreak) bestStreak = streak;
+      answerPoints += lastPoints;
+      guess = picked;
+      results.push({ answer: drop.country, guess: picked, correct, points: lastPoints, choices: board.length, legM: legProgressM });
+      phase = 'reveal';
+      emit();
+      return true;
+    },
+
+    /** Keep riding this road. No more questions here; distance still scores. */
+    stay() {
+      if (phase !== 'reveal' || timeUp()) return false;
+      phase = 'staying';
+      emit();
+      return true;
+    },
+
+    /** On to a new country (call startLeg next), or to the end if the clock has run out. */
+    flyOn() {
+      if (phase !== 'reveal' && phase !== 'staying') return false;
+      phase = timeUp() ? 'finished' : 'travelling';
+      drop = null;
+      options = [];
+      dropOrder = [];
+      emit();
+      return true;
+    },
+
+    /** End the ride now. */
+    finish() {
+      if (phase === 'finished') return false;
+      phase = 'finished';
+      emit();
+      return true;
+    },
+  };
+}

@@ -31,7 +31,14 @@ src/core/glide.js           Glide style: plans the zoom and fades of two stacked
 src/core/jumpPlanner.js     Leap, Time-lapse, Hop and Cut styles: plans when the picture jumps
 src/core/countries.js       country lookup, random points, answer options
 src/core/dropper.js         finds a random Street View start
-src/core/guessGame.js       Guess the World state machine
+src/core/tourGame.js        World Tour: legs, questions, score and the ride clock
+src/core/settings.js        every setting a rider can change, as a list of choices
+src/core/profiles.js        rider profiles: settings, records, passport, saved as one document
+src/core/rideRecord.js      what a finished ride adds to a rider's profile
+src/core/splits.js          mile or kilometre split times
+src/core/passport.js        country stamps and badges
+src/core/weeklyGoal.js      rides this week against the weekly goal
+src/core/sprint.js          sprint zones (optional)
 src/core/storage.js         high score and lifetime stats
 src/data/countries.json     simplified country polygons
 src/maps/googlePano.js      PanoProvider backed by Google StreetViewService
@@ -41,7 +48,14 @@ src/ui/streetView.js        Glide's view (applies the glide planner)
 src/ui/jumpView.js          the jump styles' view (applies the jump planner)
 src/ui/panoStage.js         stacked Google panoramas with hidden loading
 src/ui/roadBar.js           the road bar: progress to the next view (Leap, Time-lapse)
-src/ui/stylePicker.js       the ride style setting (home screen and pause menu)
+src/ui/home.js              main menu
+src/ui/settingsScreen.js    settings, drawn from src/core/settings.js
+src/ui/ridersScreen.js      rider profiles: add, switch, rename, remove
+src/ui/howTo.js             the how-to-play cards
+src/ui/stylePicker.js       the ride style choice (pause menu)
+src/ui/tourOverlay.js       the question, the answer and the ride summary
+src/ui/worldMap.js          the small world map in the answer
+src/ui/sound.js             sound effects made in code
 tests/*.test.js             pure-logic tests
 tests/harness.js            tiny test runner (works in jsc and in a browser)
 tests/index.html            runs all tests in a browser

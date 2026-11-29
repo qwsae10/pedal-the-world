@@ -9,10 +9,21 @@ export const GOOGLE_MAPS_API_KEY = 'AIzaSyD3JWQsswaowpr2P8JGZr5krttRD_rG04U';
 // public by design, like the Google key.
 export const MAPILLARY_TOKEN = 'MLY|28314499558224011|3b5a270ac41acdb5321af0d4c60c0516';
 
-export const GUESS_ROUND_COUNT = 5;
-export const GUESS_ROUND_DISTANCE_M = 1000;
-export const GUESS_OPTION_COUNT = 4;
-export const POINTS_PER_CORRECT = 100;
+// World Tour (src/core/tourGame.js). Distances here are metres she really
+// pedals, not metres of road, so the travel multiplier never makes a leg easier.
+// These are the defaults for the difficulty settings.
+export const RIDE_LENGTHS_MIN = [10, 20, 30, 0];   // offered on the home screen; 0 = no limit
+export const DEFAULT_RIDE_LENGTH_MIN = 20;
+export const LEG_LENGTH_M = 320;             // pedalled distance to each question: about 0.2 miles
+export const CHOICES_START = 6;              // choices when a leg begins
+export const CHOICES_END = 3;                // choices left at the milestone
+export const OPTION_DIFFICULTY = 'normal';   // how alike the wrong choices are: 'easy' | 'normal' | 'hard'
+export const POINTS_BASE = 100;              // a right answer with CHOICES_END choices on the board
+export const POINTS_PER_EXTRA_CHOICE = 50;   // more for each choice above CHOICES_END still there
+export const STREAK_MULTIPLIERS = [[5, 2], [3, 1.5]];   // [right answers in a row, multiplier], highest first
+export const DISTANCE_POINT_M = 10;          // one point for every this many metres pedalled
+export const SOUND_VOLUME = 0.5;             // sound effects, 0..1
+export const FLY_ON_COUNTDOWN_S = 6;         // after an answer, fly to a new country after this long
 
 // Ride engine
 export const MAX_PLAUSIBLE_SPEED_MPS = 20;   // readings above this are clamped
@@ -30,7 +41,7 @@ export const SIM_MAX_SPEED_MPS = 12;
 
 // Presentation
 export const APP_NAME = 'Pedal the World';
-export const UNITS = 'km';                   // 'km' or 'mi'
+export const UNITS = 'mi';                   // 'km' or 'mi'
 export const LOOK_RECENTER_MS = 4000;        // after dragging the view, drift back to the road
 
 // Travel multiplier: how much faster she moves through the world than she pedals.

@@ -1,35 +1,25 @@
-// The ride view shared by Explore and Guess the World.
+// The ride: World Tour played on the road. This screen joins the ride engine
+// (movement), the tour game (legs, questions, score) and the ride view (the picture).
 import { createRideEngine } from '../core/rideEngine.js';
 import { createDropper } from '../core/dropper.js';
-import { createGuessGame } from '../core/guessGame.js';
+import { createTourGame } from '../core/tourGame.js';
+import { tourConfig } from '../core/settings.js';
+import { recordRide } from '../core/rideRecord.js';
+import { createSplitTracker, splitLengthFor } from '../core/splits.js';
 import { el, button, clear } from './dom.js';
 import { createRideView } from './rideView.js';
 import { createRoadBar } from './roadBar.js';
-import { createStylePicker, loadRideStyle } from './stylePicker.js';
+import { createStylePicker } from './stylePicker.js';
 import { createHud } from './hud.js';
 import { createSpeedSource } from './speed.js';
 import { createSimulatorPanel } from './simulatorPanel.js';
-import { createGuessOverlay } from './guessOverlay.js';
+import { createTourOverlay, flagOf, points } from './tourOverlay.js';
 import { createWakeLock } from './wakeLock.js';
-import { formatDistance, formatDuration, distanceUnitLabel } from './format.js';
+import { createWorldMap } from './worldMap.js';
+import { createSoundToggle } from './sound.js';
 
-const COUNTRY_RECHECK_MOVES = 25;
 const IDLE_HINT_MS = 3000;
-const MULTIPLIER_KEY = 'bikeapp.multiplier.v1';
-
-function loadMultiplier(config) {
-  const list = config.TRAVEL_MULTIPLIERS || [1];
-  const fallback = config.DEFAULT_TRAVEL_MULTIPLIER || list[0] || 1;
-  try {
-    const v = parseFloat(localStorage.getItem(MULTIPLIER_KEY));
-    if (list.includes(v)) return v;
-  } catch (e) { /* storage blocked */ }
-  return fallback;
-}
-function saveMultiplier(v) {
-  try { localStorage.setItem(MULTIPLIER_KEY, String(v)); } catch (e) { /* storage blocked */ }
-}
-
+const STALE_SPEED_MS = 1500;   // a source should emit at least once a second
 const ARROW_SVG = '<svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true" focusable="false"><path d="M12 3 L20 13 H14.5 V21 H9.5 V13 H4 Z" fill="currentColor"/></svg>';
 
 function turnLabel(rel) {
@@ -47,115 +37,114 @@ function layer(extraClass = '') {
     root,
     show(...children) { clear(panel); panel.append(...children); root.hidden = false; },
     hide() { root.hidden = true; },
-    get visible() { return !root.hidden; },
   };
 }
 
 /**
- * @param {Object} ctx  {maps, provider, countries, stats, config}
- * @param {'explore'|'guess'} mode
- * @param {{home: () => void, explore: () => void, guess: () => void}} nav
+ * @param {Object} ctx  {maps, provider, countries, profiles, config, sound}
+ * @param {number} rideMinutes  length of the ride; 0 = no limit
+ * @param {{home: () => void, ride: (minutes: number) => void}} nav
  */
-export function createRideScreen(ctx, mode, nav) {
-  const { maps, provider, countries, stats, config } = ctx;
-  const units = config.UNITS;
-  const isGuess = mode === 'guess';
+export function createRideScreen(ctx, rideMinutes, nav) {
+  const { maps, provider, countries, profiles, config, sound } = ctx;
+  sound.unlock();   // this screen opens from a tap, so sound is allowed from here on
+  // The rider's settings as the ride begins. Changes made in the pause menu are saved as they happen.
+  const settings = profiles.settings();
+  const units = settings.units;
+  const rules = { ...config, ...tourConfig(settings) };
+  const timed = rideMinutes > 0;
 
   const engine = createRideEngine({ provider });
   const multipliers = config.TRAVEL_MULTIPLIERS && config.TRAVEL_MULTIPLIERS.length ? config.TRAVEL_MULTIPLIERS : [1];
-  let multiplier = loadMultiplier(config);
+  let multiplier = multipliers.includes(settings.travelMultiplier) ? settings.travelMultiplier : multipliers[0];
+  let rideStyle = settings.rideStyle;
   engine.setMultiplier(multiplier);
   const dropper = createDropper({ provider, countries, rng: Math.random, config });
-  const game = isGuess ? createGuessGame({ dropper, countries, rng: Math.random, config }) : null;
+  const game = createTourGame({ dropper, countries, rng: Math.random, rideMinutes, config: rules });
+  const splits = createSplitTracker({ splitLengthM: splitLengthFor(units) });
   const speed = createSpeedSource();
   const wake = createWakeLock();
 
   // ---- DOM ----
   const panoEl = el('div', { class: 'pano' });
-  const hud = createHud(units);
+  const hud = createHud(units, { timeLabel: timed ? 'Time left' : 'Time' });
+  const streetView = createRideView(maps, panoEl, rideStyle);
+  // The road bar is the leg: the rider pedals towards the flag, and the flag is the question.
   const roadBar = createRoadBar();
-  roadBar.root.hidden = true;
-  let barShown = false;
-  // Only the styles that count down to a next view (Leap, Time-lapse) have the road bar.
-  const streetView = createRideView(maps, panoEl, loadRideStyle(config), {
-    onProgress(info) {
-      const on = !!info;
-      if (on !== barShown) {
-        barShown = on;
-        roadBar.root.hidden = !on;
-        root.classList.toggle('has-roadbar', on);
-      }
-      if (on) roadBar.update(info);
-    },
-    onArrive: () => roadBar.pop(),
-  });
+  roadBar.root.setAttribute('aria-label', 'Progress to the next question');
+  // A post on the road wherever a wrong choice drops away (the last one is the flag itself).
+  const dropsPerLeg = Math.max(0, rules.CHOICES_START - rules.CHOICES_END);
+  roadBar.setMarks(Array.from({ length: Math.max(0, dropsPerLeg - 1) }, (_, i) => (i + 1) / dropsPerLeg));
 
   const pauseBtn = button('⏸ Pause', () => pause(), { cls: 'pause-btn', aria: 'Pause ride' });
   const travelLabel = () => `Travel ×${multiplier}`;
   const travelBtn = button(travelLabel(), () => cycleMultiplier(), { cls: 'travel-btn', aria: `Travel speed ×${multiplier}. Tap to change.` });
-  const infoPanel = el('div', { class: 'panel info' });
+  const scoreLabel = el('span', { class: 'info-score' });
+  const streakLabel = el('span', { class: 'info-streak' });
+  const placeLabel = el('span', { class: 'info-place' });
+  const infoPanel = el('div', { class: 'panel info' }, el('div', { class: 'info-row' }, scoreLabel, streakLabel), placeLabel);
   const turnsEl = el('div', { class: 'turns', role: 'group', 'aria-label': 'Choose a way to go' });
   const hintEl = el('div', { class: 'panel hint', hidden: true, role: 'status' }, 'Start pedalling');
-  const actionBtn = isGuess
-    ? button('I know it!', () => { if (canAct()) game.guessNow(); }, { cls: 'action-btn primary' })
-    : button('New place', () => dropExplorer(), { cls: 'action-btn' });
+  const actionTitle = el('span', { class: 'action-title' });
+  const actionSub = el('span', { class: 'action-sub' });
+  const actionBtn = el('button', { type: 'button', class: 'btn action-btn primary', onclick: () => act() }, actionTitle, actionSub);
   const simPanel = speed.isSimulated ? createSimulatorPanel(speed.source, units) : null;
 
   const busyLayer = layer('overlay-soft');
   const pauseLayer = layer('overlay-dim');
-  const summaryLayer = layer('overlay-dim');
-  const guessOverlay = isGuess
-    ? createGuessOverlay({
-      units,
-      maxScore: config.GUESS_ROUND_COUNT * config.POINTS_PER_CORRECT,
-      onPick: (code) => game.submitGuess(code),
-      onNext: () => game.next(),
-      onHome: () => nav.home(),
-      onPlayAgain: () => nav.guess(),
-    })
-    : null;
+  const overlay = createTourOverlay({
+    units,
+    onPick: (code) => game.submitGuess(code),
+    onFly: () => game.flyOn(),
+    onStay: () => game.stay(),
+    onHome: () => nav.home(),
+    onRideAgain: () => nav.ride(rideMinutes),
+    map: createWorldMap(countries),
+  });
 
-  const root = el('div', { class: `screen ride ride-${mode}` },
+  const root = el('div', { class: 'screen ride has-roadbar' },
     panoEl,
     el('div', { class: 'ride-ui' },
       el('div', { class: 'topleft' }, hud.root, infoPanel), pauseBtn, travelBtn, turnsEl, hintEl, actionBtn, simPanel && simPanel.root, roadBar.root),
-    guessOverlay && guessOverlay.root,
-    pauseLayer.root, summaryLayer.root, busyLayer.root);
+    overlay.root, pauseLayer.root, busyLayer.root);
 
   // ---- state ----
   let destroyed = false;
-  let phase = 'loading';       // loading | riding | guessing | reveal | finished | ended
-  let busy = false;
+  let busy = false;              // finding the next place
   let paused = false;
-  let lastState = null;
+  let lastState = null;          // latest ride engine state
+  let lastStateAt = 0;
   let snapNext = true;
-  let roundBase = 0;
-  let banked = { m: 0, ms: 0 };
-  let moves = 0;
-  let currentCountry = null;
-  const visited = new Set();
+  let banked = { m: 0, ms: 0 };  // totals from the roads before this one
+  let tour = game.getState();
+  let lastPhase = tour.phase;
   let zeroSince = null;
   let turnsKey = '';
-  let lastGamePhase = 'riding';
+  let actionKey = '';
+  let infoKey = '';
   let recorded = false;
-  let startedSpeed = false;
+  let news = null;               // what the finished ride added to her records
+  let countdownTimer = 0;
+  let barRaf = 0;
 
+  /** Distance really pedalled and time spent riding, over the whole ride. */
   const totals = () => ({
     m: banked.m + (lastState ? lastState.distanceM : 0),
     ms: banked.ms + (lastState ? lastState.elapsedMs : 0),
   });
-  const canAct = () => phase === 'riding' && !busy && !paused;
+  const onRoad = () => tour.phase === 'riding' || tour.phase === 'staying';
+  const canAct = () => onRoad() && !busy && !paused;
 
   function cycleMultiplier() {
     const i = multipliers.indexOf(multiplier);
     multiplier = multipliers[(i + 1) % multipliers.length];
-    saveMultiplier(multiplier);
+    profiles.setSetting('travelMultiplier', multiplier);
     engine.setMultiplier(multiplier);
     travelBtn.textContent = travelLabel();
     travelBtn.setAttribute('aria-label', `Travel speed ×${multiplier}. Tap to change.`);
   }
 
-  // Pausing the engine also freezes the view's motion zoom.
+  // Pausing the engine also freezes the view's motion.
   function pauseEngine() { engine.pause(); streetView.setPaused(true); }
   function resumeEngine() { engine.resume(); streetView.setPaused(false); }
 
@@ -194,65 +183,92 @@ export function createRideScreen(ctx, mode, nav) {
     }
   }
 
-  // ---- mode extras ----
-  let countryLabel = null;
-  let roundLabel = null, scoreLabel = null, barFill = null, barText = null, bar = null;
-  if (isGuess) {
-    roundLabel = el('span', { class: 'info-round' });
-    scoreLabel = el('span', { class: 'info-score' });
-    barFill = el('div', { class: 'bar-fill' });
-    bar = el('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Progress to the next guess', 'aria-valuemin': 0, 'aria-valuemax': 100 }, barFill);
-    barText = el('span', { class: 'bar-text' });
-    infoPanel.append(el('div', { class: 'info-row' }, roundLabel, scoreLabel), bar, barText);
-  } else {
-    countryLabel = el('span', { class: 'info-country' }, '');
-    infoPanel.append(countryLabel);
-    infoPanel.hidden = true;
+  // ---- score, place and the action button ----
+  function renderInfo() {
+    const streak = tour.streak >= 2 ? `🔥 ${tour.streak}${tour.multiplier > 1 ? ` · ×${tour.multiplier}` : ''}` : '';
+    let place = '';
+    if (tour.phase === 'staying' && tour.answer) place = `${flagOf(tour.answer.code)} ${tour.answer.name}`;
+    else if (tour.timeUp && tour.phase !== 'finished') place = "Time's up: last one!";
+    else if (tour.legIndex >= 0) place = `Country ${tour.legIndex + 1}`;
+    const key = `${tour.score}|${streak}|${place}`;
+    if (key === infoKey) return;
+    infoKey = key;
+    scoreLabel.textContent = `Score ${points(tour.score)}`;
+    if (streak !== streakLabel.textContent) bump(streakLabel);
+    streakLabel.textContent = streak;
+    placeLabel.textContent = place;
   }
 
-  function updateGuessInfo(st) {
-    roundLabel.textContent = `Round ${Math.min(st.roundIndex + 1, st.roundCount)} of ${st.roundCount}`;
-    scoreLabel.textContent = `Score ${st.score}`;
-    const frac = st.roundDistanceM > 0 ? Math.min(1, st.roundProgressM / st.roundDistanceM) : 0;
-    barFill.style.width = `${(frac * 100).toFixed(1)}%`;
-    bar.setAttribute('aria-valuenow', String(Math.round(frac * 100)));
-    const left = Math.max(0, st.roundDistanceM - st.roundProgressM);
-    barText.textContent = `${formatDistance(left, units)} ${distanceUnitLabel(units)} to go`;
+  /** A quick pulse to draw the eye to something that just changed. */
+  function bump(node) {
+    node.classList.remove('is-bump');
+    void node.offsetWidth;
+    node.classList.add('is-bump');
   }
 
-  function updateCountry(pano) {
-    const c = countries.countryAt(pano);
-    if (!c) return;
-    currentCountry = c;
-    visited.add(c.code);
-    countryLabel.textContent = c.name;
-    infoPanel.hidden = false;
+  function renderAction() {
+    const staying = tour.phase === 'staying';
+    const title = staying ? 'Fly on ✈' : 'I know it!';
+    const sub = staying ? 'to a new country' : `${tour.choices.length} choices · ${points(tour.pointsNow)} pts`;
+    const show = onRoad();
+    const key = `${show}|${title}|${sub}`;
+    if (key === actionKey) return;
+    actionKey = key;
+    actionBtn.hidden = !show;
+    actionTitle.textContent = title;
+    actionSub.textContent = sub;
+    actionBtn.setAttribute('aria-label', `${title} ${sub}`);
+  }
+
+  function act() {
+    if (!canAct()) return;
+    if (tour.phase === 'staying') game.flyOn();
+    else game.guessNow();
+  }
+
+  function renderHud() {
+    const t = totals();
+    const timeMs = timed ? Math.max(0, rideMinutes * 60000 - t.ms) : t.ms;
+    hud.update({ speedMps: lastState ? lastState.speedMps : 0, distanceM: t.m, elapsedMs: timeMs });
+  }
+
+  // ---- the road bar, every frame ----
+  function barFrame() {
+    barRaf = requestAnimationFrame(barFrame);
+    if (!lastState) return;
+    const now = performance.now();
+    const moving = canAct() && lastState.speedMps > 0.05 && now - latestSpeedAt < STALE_SPEED_MS;
+    // Ride states arrive a few times a second: carry on at the last speed in between.
+    const aheadS = moving ? Math.min(config.PREDICT_MAX_MS, now - lastStateAt) / 1000 : 0;
+    const pedalledM = totals().m + lastState.speedMps * aheadS;
+    let frac = 0;
+    if (tour.phase === 'riding') frac = (tour.legProgressM + Math.max(0, pedalledM - tour.pedalledM)) / tour.legLengthM;
+    else if (tour.phase !== 'travelling') frac = 1;
+    roadBar.update({ frac, pedalledM, moving });
   }
 
   // ---- engine ----
   const offEngine = engine.onState((state) => {
     lastState = state;
+    lastStateAt = performance.now();
     const snap = snapNext;
     snapNext = false;
     streetView.show(state, { snap });
-    const t = totals();
-    hud.update({ speedMps: state.speedMps, distanceM: t.m, elapsedMs: t.ms });
     updateTurns(state);
-    if (!isGuess) {
-      if (snap) { moves = 0; updateCountry(state.pano); }
-      else if (state.moved && ++moves % COUNTRY_RECHECK_MOVES === 0) updateCountry(state.pano);
-    } else if (phase === 'riding') {
-      // The round is 1 km of travel through the world, so the multiplier shortens it.
-      game.addDistance(state.travelM - roundBase);
+    renderHud();
+    if (!busy) {
+      const t = totals();
+      splits.update(t.m, t.ms);
+      game.update({ pedalledM: t.m, elapsedMs: t.ms });
     }
   });
 
-  /** Starts (or restarts) the engine at a pano, banking the previous segment's totals. */
+  /** Starts the engine on a new road, banking the totals from the one before. */
   function startAt(pano) {
     if (lastState) { banked.m += lastState.distanceM; banked.ms += lastState.elapsedMs; }
+    lastState = null;
     snapNext = true;
     engine.begin(pano);
-    roundBase = engine.getState() ? engine.getState().travelM : 0;
     paused = false;
     streetView.setPaused(false);
   }
@@ -261,104 +277,109 @@ export function createRideScreen(ctx, mode, nav) {
   function showBusy(text) {
     busyLayer.show(el('p', { class: 'busy-text', role: 'status' }, el('span', { class: 'spinner', 'aria-hidden': 'true' }), text));
   }
-  function showError(retry, secondary) {
-    busyLayer.show(
-      el('h2', {}, "Couldn't find a road"),
-      el('p', {}, 'Please try again.'),
-      el('div', { class: 'btn-row' }, button('Try again', retry, { cls: 'primary' }), secondary),
-    );
-  }
 
-  // ---- explorer ----
-  async function dropExplorer() {
-    if (busy || destroyed || (phase !== 'riding' && phase !== 'loading')) return;
-    const firstDrop = !lastState;
-    busy = true;
-    const prevPhase = phase;
-    phase = 'loading';
-    pauseEngine();
-    showBusy(firstDrop ? 'Finding a road…' : 'Finding a new place…');
-    updateHint();
-    try {
-      const drop = await dropper.drop({ excludeCodes: currentCountry ? [currentCountry.code] : [] });
-      if (destroyed) return;
-      startAt(drop.pano);
-      busyLayer.hide();
-      phase = 'riding';
-    } catch (e) {
-      if (destroyed) return;
-      phase = prevPhase;
-      const back = firstDrop
-        ? button('Home', () => nav.home())
-        : button('Keep riding', () => { busyLayer.hide(); phase = 'riding'; resumeEngine(); updateHint(); });
-      showError(() => { busy = false; dropExplorer(); }, back);
-    } finally {
-      busy = false;
-      updateHint();
-    }
-  }
-
-  // ---- guess game ----
-  async function beginRound() {
+  async function beginLeg() {
     if (busy || destroyed) return;
     busy = true;
-    phase = 'loading';
-    guessOverlay.hide();
     pauseEngine();
-    showBusy('Finding a road…');
+    showBusy(tour.legIndex < 0 ? 'Finding a road…' : 'Flying to a new country…');
     updateHint();
     try {
-      const drop = await game.startRound();
-      if (destroyed) return;
+      const drop = await game.startLeg();
+      if (destroyed || !drop) return;
       startAt(drop.pano);
       busyLayer.hide();
-      phase = 'riding';
     } catch (e) {
       if (destroyed) return;
-      showError(() => { busy = false; beginRound(); }, button('Home', () => nav.home()));
-    } finally {
-      busy = false;
-      updateHint();
+      busyLayer.show(
+        el('h2', {}, "Couldn't find a road"),
+        el('p', {}, 'Please try again.'),
+        el('div', { class: 'btn-row' },
+          button('Try again', () => { busy = false; beginLeg(); }, { cls: 'primary' }),
+          button('End ride', () => { busy = false; busyLayer.hide(); game.finish(); })),
+      );
+      return;   // stay busy until she picks one
     }
+    busy = false;
+    updateHint();
   }
 
-  function finishGame(st) {
-    phase = 'finished';
+  // ---- the game ----
+  function stopCountdown() {
+    clearInterval(countdownTimer);
+    countdownTimer = 0;
+  }
+  function startCountdown() {
+    stopCountdown();
+    let left = config.FLY_ON_COUNTDOWN_S || 0;
+    if (!(left > 0)) return;
+    overlay.setCountdown(left);
+    countdownTimer = setInterval(() => {
+      left--;
+      if (left <= 0) { stopCountdown(); game.flyOn(); } else overlay.setCountdown(left);
+    }, 1000);
+  }
+
+  function finishRide(st) {
+    pauseLayer.hide();
+    busyLayer.hide();
+    pauseEngine();
     speed.source.stop();
     wake.stop();
-    const t = totals();
-    let isNewHighScore = false;
+    if (simPanel) simPanel.root.hidden = true;
     if (!recorded) {
       recorded = true;
-      isNewHighScore = stats.recordGuessGame({
-        score: st.score, distanceM: t.m, countryCodes: st.results.map((r) => r.answer.code),
-      }).isNewHighScore;
+      // Save the ride to the rider's profile and find out what is new.
+      profiles.updateActive((p) => {
+        const r = recordRide(p, {
+          minutes: rideMinutes, score: st.score, distanceM: st.pedalledM, elapsedMs: st.elapsedMs,
+          bestStreak: st.bestStreak, results: st.results, splits: splits.getSplits(), splitUnit: units,
+        }, countries, Date.now());
+        news = r.news;
+        return r.profile;
+      });
+      sound.play('finish');
+      if (news && news.isNewHighScore) sound.play('record');
     }
-    if (simPanel) simPanel.root.hidden = true;
-    guessOverlay.showResults({ state: st, isNewHighScore, distanceM: t.m });
-    updateHint();
+    overlay.showResults({ state: st, news });
   }
 
-  function onGameState(st) {
-    updateGuessInfo(st);
-    if (st.phase === lastGamePhase) return;
-    const prev = lastGamePhase;
-    lastGamePhase = st.phase;
-    if (st.phase === 'guessing') {
-      phase = 'guessing';
-      pauseEngine();
-      guessOverlay.showGuessing(st);
-    } else if (st.phase === 'reveal') {
-      phase = 'reveal';
-      guessOverlay.showReveal(st);
-    } else if (st.phase === 'finished') {
-      finishGame(st);
-    } else if (st.phase === 'riding' && prev === 'reveal') {
-      beginRound();
+  const offGame = game.onState((st) => {
+    const prev = lastPhase;
+    const before = tour;
+    tour = st;
+    lastPhase = st.phase;
+    renderInfo();
+    renderAction();
+    if (st.phase === 'riding' && prev === 'riding') {
+      if (st.choices.length < before.choices.length) { sound.play('drop'); bump(actionBtn); }
+      if (st.timeUp && !before.timeUp) sound.play('lastOne');
+    }
+    if (st.phase !== prev) {
+      stopCountdown();
+      if (st.phase === 'question') {
+        if (st.legProgressM >= st.legLengthM) { roadBar.pop(); sound.play('flag'); }   // she reached the flag
+        pauseEngine();
+        overlay.showQuestion(st);
+      } else if (st.phase === 'reveal') {
+        sound.play(st.correct ? 'correct' : 'wrong');
+        if (st.correct && st.multiplier > before.multiplier) setTimeout(() => sound.play('streak'), 380);
+        overlay.showReveal(st);
+        startCountdown();
+      } else if (st.phase === 'travelling') {
+        sound.play('fly');
+        bump(scoreLabel);
+        overlay.hide();
+        beginLeg();
+      } else if (st.phase === 'staying') {
+        overlay.hide();
+        resumeEngine();
+      } else if (st.phase === 'finished') {
+        finishRide(st);
+      }
     }
     updateHint();
-  }
-  const offGame = game ? game.onState(onGameState) : () => {};
+  });
 
   // ---- pause / end ----
   function pause() {
@@ -370,7 +391,8 @@ export function createRideScreen(ctx, mode, nav) {
     pauseLayer.show(
       el('h2', {}, 'Paused'),
       el('div', { class: 'btn-row' }, resumeBtn, button('End ride', endRide)),
-      createStylePicker(config, (id) => streetView.setStyle(id)).root,
+      createStylePicker(config, rideStyle, (id) => { rideStyle = id; profiles.setSetting('rideStyle', id); streetView.setStyle(id); }).root,
+      createSoundToggle(sound, (on) => profiles.setSetting('sound', on)),
     );
     resumeBtn.focus({ preventScroll: true });
   }
@@ -381,44 +403,11 @@ export function createRideScreen(ctx, mode, nav) {
     updateHint();
   }
   function endRide() {
-    pauseLayer.hide();
-    phase = 'ended';
     paused = false;
-    pauseEngine();
-    speed.source.stop();
-    wake.stop();
-    if (simPanel) simPanel.root.hidden = true;
-    const t = totals();
-    let codes;
-    const lines = [];
-    if (isGuess) {
-      const st = game.getState();
-      codes = st.results.map((r) => r.answer.code);
-      lines.push(`Score ${st.score}`, `${st.results.length} of ${st.roundCount} rides guessed`);
-    } else {
-      codes = [...visited];
-      const names = codes.map((c) => countries.getCountry(c)).filter(Boolean).map((c) => c.name);
-      lines.push(names.length === 1 ? `Visited ${names[0]}` : `Visited ${names.length} countries`);
-      if (names.length > 1) lines.push(names.join(', '));
-    }
-    if (!recorded) {
-      recorded = true;
-      stats.recordExplorerRide({ distanceM: t.m, countryCodes: codes });
-    }
-    const again = button(isGuess ? 'Play again' : 'Ride again', isGuess ? nav.guess : nav.explore, { cls: 'primary' });
-    summaryLayer.show(
-      el('h2', {}, 'Ride summary'),
-      el('p', { class: 'big-score' }, el('span', { class: 'num' }, formatDistance(t.m, units)), ` ${distanceUnitLabel(units)}`),
-      el('p', { class: 'muted-line' }, `Time ${formatDuration(t.ms)}`),
-      ...lines.map((l) => el('p', { class: 'muted-line' }, l)),
-      el('div', { class: 'btn-row' }, again, button('Home', () => nav.home())),
-    );
-    again.focus({ preventScroll: true });
-    updateHint();
+    game.finish();
   }
 
   // ---- speed ----
-  const STALE_SPEED_MS = 1500;   // a source should emit at least once a second
   let latestSpeed = 0;
   let latestSpeedAt = -Infinity;
   const offSpeed = speed.source.onSpeed((v) => {
@@ -428,16 +417,15 @@ export function createRideScreen(ctx, mode, nav) {
     if (v > 0.05) zeroSince = null;
     else if (zeroSince === null) zeroSince = now;
     updateHint(now);
-    if (phase === 'ended' || phase === 'finished') return;
+    if (tour.phase === 'finished') return;
     engine.tick(v, now).catch(() => {});
   });
   // Readings arrive only a few times a second. Advancing the engine in between
-  // with the latest one lets it notice an arrival, and reveal the panorama after
-  // it, sooner. The engine integrates speed x time, so extra ticks add nothing.
-  // If the source goes quiet the timer stops too, so a lost sensor does not
-  // carry the ride on at its last speed (the engine treats a long gap as a pause).
+  // with the latest one lets it notice an arrival sooner. The engine integrates
+  // speed x time, so extra ticks add nothing. If the source goes quiet the timer
+  // stops too, so a lost sensor does not carry the ride on at its last speed.
   const engineTimer = setInterval(() => {
-    if (destroyed || phase === 'ended' || phase === 'finished') return;
+    if (destroyed || tour.phase === 'finished') return;
     const now = performance.now();
     if (now - latestSpeedAt > STALE_SPEED_MS) return;
     engine.tick(latestSpeed, now).catch(() => {});
@@ -446,8 +434,12 @@ export function createRideScreen(ctx, mode, nav) {
   // ---- start ----
   function start() {
     wake.start();
-    if (!startedSpeed) { startedSpeed = true; speed.source.start(); }
-    if (isGuess) { updateGuessInfo(game.getState()); beginRound(); } else dropExplorer();
+    speed.source.start();
+    renderInfo();
+    renderAction();
+    renderHud();
+    barRaf = requestAnimationFrame(barFrame);
+    beginLeg();
   }
   // Wait a tick so the element is in the document before the panorama measures it.
   const startTimer = setTimeout(start, 0);
@@ -458,6 +450,8 @@ export function createRideScreen(ctx, mode, nav) {
       destroyed = true;
       clearTimeout(startTimer);
       clearInterval(engineTimer);
+      stopCountdown();
+      if (barRaf) cancelAnimationFrame(barRaf);
       offSpeed();
       offEngine();
       offGame();
