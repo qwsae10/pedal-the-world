@@ -23,6 +23,19 @@ export const POINTS_PER_EXTRA_CHOICE = 50;   // more for each choice above CHOIC
 export const STREAK_MULTIPLIERS = [[5, 2], [3, 1.5]];   // [right answers in a row, multiplier], highest first
 export const DISTANCE_POINT_M = 10;          // one point for every this many metres pedalled
 export const SOUND_VOLUME = 0.5;             // sound effects, 0..1
+
+// Music played during rides. Files live in assets/music/. Each entry:
+// { file, title, artist, credit } where credit is the line the licence asks
+// for (shown in Settings), or '' for public-domain (CC0) tracks.
+// Sources and licences are in assets/music/CREDITS.md. With an empty list the
+// Music setting is hidden.
+export const MUSIC_TRACKS = [
+  { file: 'chill-lofi-inspired.ogg', title: 'Chill lofi inspired', artist: 'omfgdude, loop by qubodup', credit: '' },
+  { file: 'carefree.mp3', title: 'Carefree', artist: 'Kevin MacLeod', credit: '"Carefree" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/' },
+  { file: 'bossa-antigua.mp3', title: 'Bossa Antigua', artist: 'Kevin MacLeod', credit: '"Bossa Antigua" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/' },
+  { file: 'funky-house.mp3', title: 'Funky House', artist: 'Of Far Different Nature', credit: '' },
+  { file: 'easy-lemon.mp3', title: 'Easy Lemon', artist: 'Kevin MacLeod', credit: '"Easy Lemon" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/' },
+];
 export const FLY_ON_COUNTDOWN_S = 6;         // after an answer, fly to a new country after this long
 
 // Ride engine

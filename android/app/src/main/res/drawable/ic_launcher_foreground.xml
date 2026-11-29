@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A bicycle wheel in orange, kept inside the 66 dp safe zone of the
+     108 dp adaptive-icon canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Tyre -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M30,54 A24,24 0 1,1 78,54 A24,24 0 1,1 30,54 Z"
+        android:strokeColor="#FFFFB23E"
+        android:strokeWidth="5" />
+
+    <!-- Spokes -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,32.5 L54,75.5 M32.5,54 L75.5,54 M38.8,38.8 L69.2,69.2 M38.8,69.2 L69.2,38.8"
+        android:strokeColor="#FFFFB23E"
+        android:strokeLineCap="round"
+        android:strokeWidth="2" />
+
+    <!-- Hub -->
+    <path
+        android:fillColor="#FFFFB23E"
+        android:pathData="M49,54 A5,5 0 1,1 59,54 A5,5 0 1,1 49,54 Z" />
+</vector>

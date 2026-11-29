@@ -50,6 +50,7 @@ export function createTourGame({ dropper, countries, rng, rideMinutes = 0, confi
   let pedalledM = 0;
   let elapsedMs = 0;
   let answerPoints = 0;
+  let bonusPoints = 0;
   let streak = 0;
   let bestStreak = 0;
   let guess = null;
@@ -94,8 +95,9 @@ export function createTourGame({ dropper, countries, rng, rideMinutes = 0, confi
       guess: revealed ? guess : null,
       correct: revealed && drop && guess ? guess.code === drop.country.code : null,
       lastPoints: revealed ? lastPoints : 0,
-      score: answerPoints + distancePoints(),
+      score: answerPoints + distancePoints() + bonusPoints,
       answerPoints,
+      bonusPoints,
       distancePoints: distancePoints(),
       streak,
       bestStreak,
@@ -207,6 +209,14 @@ export function createTourGame({ dropper, countries, rng, rideMinutes = 0, confi
       drop = null;
       options = [];
       dropOrder = [];
+      emit();
+      return true;
+    },
+
+    /** Extra points from outside the questions (a sprint won). */
+    addBonus(points) {
+      if (phase === 'finished' || !(points > 0)) return false;
+      bonusPoints += Math.round(points);
       emit();
       return true;
     },

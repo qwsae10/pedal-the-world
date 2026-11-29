@@ -1,10 +1,13 @@
-// The one place the speed source is created. A real bike sensor replaces the
-// simulated source here later; the test-pedals panel only shows when isSimulated.
+// The one place a ride's speed source is chosen: the bike's sensor when one is
+// connected, otherwise the on-screen test pedals.
 import { createSimulatedSpeedSource } from '../core/speed/simulated.js';
 
-/** @returns {{source: import('../contracts.js').SpeedSource & Record<string, any>, isSimulated: boolean}} */
-export function createSpeedSource() {
+/**
+ * @param {ReturnType<import('./bikeSensor.js').createBikeSensor>} [sensor]
+ * @returns {{source: import('../contracts.js').SpeedSource & Record<string, any>, isSimulated: boolean}}
+ */
+export function createSpeedSource(sensor) {
+  if (sensor && sensor.isConnected()) return { source: sensor.speedSource, isSimulated: false };
   // Starts with a target of 0: nothing moves until she "pedals".
-  const source = createSimulatedSpeedSource({ initialSpeedMps: 0 });
-  return { source, isSimulated: true };
+  return { source: createSimulatedSpeedSource({ initialSpeedMps: 0 }), isSimulated: true };
 }

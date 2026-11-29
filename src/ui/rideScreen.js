@@ -6,6 +6,8 @@ import { createTourGame } from '../core/tourGame.js';
 import { tourConfig } from '../core/settings.js';
 import { recordRide } from '../core/rideRecord.js';
 import { createSplitTracker, splitLengthFor } from '../core/splits.js';
+import { createSprintPlanner, SPRINT_DEFAULTS } from '../core/sprint.js';
+import { formatDuration, formatSpeed, speedUnitLabel } from './format.js';
 import { el, button, clear } from './dom.js';
 import { createRideView } from './rideView.js';
 import { createRoadBar } from './roadBar.js';
@@ -17,6 +19,7 @@ import { createTourOverlay, flagOf, points } from './tourOverlay.js';
 import { createWakeLock } from './wakeLock.js';
 import { createWorldMap } from './worldMap.js';
 import { createSoundToggle } from './sound.js';
+import { confetti } from './confetti.js';
 
 const IDLE_HINT_MS = 3000;
 const STALE_SPEED_MS = 1500;   // a source should emit at least once a second
@@ -46,7 +49,7 @@ function layer(extraClass = '') {
  * @param {{home: () => void, ride: (minutes: number) => void}} nav
  */
 export function createRideScreen(ctx, rideMinutes, nav) {
-  const { maps, provider, countries, profiles, config, sound } = ctx;
+  const { maps, provider, countries, profiles, config, sound, music } = ctx;
   sound.unlock();   // this screen opens from a tap, so sound is allowed from here on
   // The rider's settings as the ride begins. Changes made in the pause menu are saved as they happen.
   const settings = profiles.settings();
@@ -62,7 +65,17 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   const dropper = createDropper({ provider, countries, rng: Math.random, config });
   const game = createTourGame({ dropper, countries, rng: Math.random, rideMinutes, config: rules });
   const splits = createSplitTracker({ splitLengthM: splitLengthFor(units) });
-  const speed = createSpeedSource();
+  // What she already has, so the ride can call out a first stamp or a fastest mile as it happens.
+  const riderBefore = profiles.active();
+  const stamped = new Set(Object.keys(riderBefore.passport));
+  let bestSplitMs = riderBefore.bests.fastestSplitMs[units];
+  // For trying sprints out without waiting minutes for one: add ?sprintGapS=5 to the address.
+  const devGapS = parseFloat(new URLSearchParams(location.search).get('sprintGapS'));
+  const sprintTiming = devGapS > 0 ? { gapMinMs: devGapS * 1000, gapMaxMs: devGapS * 1000 } : {};
+  const sprint = createSprintPlanner({
+    rng: Math.random, enabled: !!settings.sprints, config: { ...sprintTiming, targetMps: settings.sprintTargetMps },
+  });
+  const speed = createSpeedSource(ctx.sensor);
   const wake = createWakeLock();
 
   // ---- DOM ----
@@ -89,6 +102,11 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   const actionSub = el('span', { class: 'action-sub' });
   const actionBtn = el('button', { type: 'button', class: 'btn action-btn primary', onclick: () => act() }, actionTitle, actionSub);
   const simPanel = speed.isSimulated ? createSimulatorPanel(speed.source, units) : null;
+  const toastEl = el('div', { class: 'panel toast', hidden: true, role: 'status' });
+  const sprintTitle = el('span', { class: 'sprint-title' });
+  const sprintSub = el('span', { class: 'sprint-sub' });
+  const sprintFill = el('div', { class: 'sprint-fill' });
+  const sprintEl = el('div', { class: 'panel sprint', hidden: true, role: 'status' }, sprintTitle, sprintSub, el('div', { class: 'sprint-bar' }, sprintFill));
 
   const busyLayer = layer('overlay-soft');
   const pauseLayer = layer('overlay-dim');
@@ -105,7 +123,8 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   const root = el('div', { class: 'screen ride has-roadbar' },
     panoEl,
     el('div', { class: 'ride-ui' },
-      el('div', { class: 'topleft' }, hud.root, infoPanel), pauseBtn, travelBtn, turnsEl, hintEl, actionBtn, simPanel && simPanel.root, roadBar.root),
+      el('div', { class: 'topleft' }, hud.root, infoPanel), pauseBtn, travelBtn, turnsEl, hintEl, actionBtn, simPanel && simPanel.root, roadBar.root,
+      el('div', { class: 'topmid' }, sprintEl, toastEl)),
     overlay.root, pauseLayer.root, busyLayer.root);
 
   // ---- state ----
@@ -126,6 +145,8 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   let news = null;               // what the finished ride added to her records
   let countdownTimer = 0;
   let barRaf = 0;
+  let toastTimer = 0;
+  let sprintPhase = 'idle';
 
   /** Distance really pedalled and time spent riding, over the whole ride. */
   const totals = () => ({
@@ -232,6 +253,52 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     hud.update({ speedMps: lastState ? lastState.speedMps : 0, distanceM: t.m, elapsedMs: timeMs });
   }
 
+  // ---- a mile or kilometre done ----
+  function showSplit(s) {
+    const fastest = bestSplitMs != null && s.ms > 0 && s.ms < bestSplitMs;
+    if (s.ms > 0 && (bestSplitMs == null || s.ms < bestSplitMs)) bestSplitMs = s.ms;
+    toastEl.textContent = `${units === 'mi' ? 'Mile' : 'Kilometre'} ${s.index + 1} · ${formatDuration(s.ms)}${fastest ? ' · your fastest yet!' : ''}`;
+    toastEl.hidden = false;
+    bump(toastEl);
+    sound.play('split');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 5000);
+  }
+
+  // ---- sprint zones ----
+  const speedText = (mps) => `${formatSpeed(mps, units)} ${speedUnitLabel(units)}`;
+  const offSprint = sprint.onState((s) => {
+    const changed = s.phase !== sprintPhase;
+    sprintPhase = s.phase;
+    sprintEl.hidden = s.phase === 'idle';
+    sprintEl.classList.toggle('is-won', s.phase === 'result' && s.success === true);
+    if (s.phase === 'ready') {
+      if (changed) { sound.play('sprint'); bump(sprintEl); }
+      sprintTitle.textContent = `Sprint in ${Math.ceil(s.remainingMs / 1000)}…`;
+      sprintSub.textContent = `Hold ${speedText(s.targetMps)} for +${points(SPRINT_DEFAULTS.bonusPoints)}`;
+      sprintFill.style.transform = 'scaleX(0)';
+    } else if (s.phase === 'sprinting') {
+      sprintTitle.textContent = `Sprint! ${Math.ceil(s.remainingMs / 1000)}`;
+      sprintSub.textContent = `Averaging ${speedText(s.averageMps)} · need ${speedText(s.targetMps)}`;
+      sprintFill.style.transform = `scaleX(${s.progress.toFixed(3)})`;
+      sprintEl.classList.toggle('is-ahead', s.averageMps >= s.targetMps);
+    } else if (s.phase === 'result' && changed) {
+      sprintEl.classList.remove('is-ahead');
+      sprintFill.style.transform = 'scaleX(1)';
+      if (s.success) {
+        game.addBonus(s.bonusPoints);
+        sound.play('sprintWon');
+        confetti(root, { pieces: 50 });
+        sprintTitle.textContent = `Sprint won! +${points(s.bonusPoints)}`;
+        sprintSub.textContent = `You averaged ${speedText(s.averageMps)}`;
+      } else {
+        sprintTitle.textContent = 'Good effort!';
+        sprintSub.textContent = `You averaged ${speedText(s.averageMps)}. No bonus this time.`;
+      }
+      bump(sprintEl);
+    }
+  });
+
   // ---- the road bar, every frame ----
   function barFrame() {
     barRaf = requestAnimationFrame(barFrame);
@@ -258,8 +325,9 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     renderHud();
     if (!busy) {
       const t = totals();
-      splits.update(t.m, t.ms);
+      for (const s of splits.update(t.m, t.ms)) showSplit(s);
       game.update({ pedalledM: t.m, elapsedMs: t.ms });
+      sprint.update({ elapsedMs: t.ms, pedalledM: t.m, canSprint: onRoad() });
     }
   });
 
@@ -341,7 +409,9 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       sound.play('finish');
       if (news && news.isNewHighScore) sound.play('record');
     }
-    overlay.showResults({ state: st, news });
+    sprintEl.hidden = true;
+    toastEl.hidden = true;
+    overlay.showResults({ state: st, news, splits: splits.getSplits() });
   }
 
   const offGame = game.onState((st) => {
@@ -357,6 +427,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     }
     if (st.phase !== prev) {
       stopCountdown();
+      music.duck(st.phase === 'question' || st.phase === 'reveal' || st.phase === 'finished');
       if (st.phase === 'question') {
         if (st.legProgressM >= st.legLengthM) { roadBar.pop(); sound.play('flag'); }   // she reached the flag
         pauseEngine();
@@ -364,7 +435,9 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       } else if (st.phase === 'reveal') {
         sound.play(st.correct ? 'correct' : 'wrong');
         if (st.correct && st.multiplier > before.multiplier) setTimeout(() => sound.play('streak'), 380);
-        overlay.showReveal(st);
+        const newStamp = st.correct && !stamped.has(st.answer.code);
+        if (newStamp) { stamped.add(st.answer.code); setTimeout(() => sound.play('stamp'), 700); }
+        overlay.showReveal(st, { newStamp });
         startCountdown();
       } else if (st.phase === 'travelling') {
         sound.play('fly');
@@ -386,6 +459,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     if (!canAct()) return;
     paused = true;
     pauseEngine();
+    music.pause();
     updateHint();
     const resumeBtn = button('Resume', resume, { cls: 'primary' });
     pauseLayer.show(
@@ -400,6 +474,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     paused = false;
     pauseLayer.hide();
     resumeEngine();
+    music.play();
     updateHint();
   }
   function endRide() {
@@ -435,6 +510,8 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   function start() {
     wake.start();
     speed.source.start();
+    music.duck(false);
+    music.play();
     renderInfo();
     renderAction();
     renderHud();
@@ -446,16 +523,21 @@ export function createRideScreen(ctx, rideMinutes, nav) {
 
   return {
     el: root,
+    /** The Android back button: pause if she is riding; otherwise leave things as they are. */
+    back() { pause(); },
     destroy() {
       destroyed = true;
       clearTimeout(startTimer);
       clearInterval(engineTimer);
       stopCountdown();
+      clearTimeout(toastTimer);
+      offSprint();
       if (barRaf) cancelAnimationFrame(barRaf);
       offSpeed();
       offEngine();
       offGame();
       speed.source.stop();
+      music.pause();
       if (simPanel) simPanel.destroy();
       wake.stop();
       streetView.destroy();

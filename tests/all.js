@@ -12,6 +12,7 @@ import './ride.test.js';
 import './glide.test.js';
 import './jump.test.js';
 import './speed.test.js';
+import './bleParsers.test.js';
 import './format.test.js';
 import { run } from './harness.js';
 

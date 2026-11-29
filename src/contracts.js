@@ -213,8 +213,9 @@
  * @property {Country|null} guess       her pick, set with answer
  * @property {boolean|null} correct
  * @property {number} lastPoints        points the last answer earned
- * @property {number} score             answerPoints + distancePoints
+ * @property {number} score             answerPoints + distancePoints + bonusPoints
  * @property {number} answerPoints
+ * @property {number} bonusPoints       extra points, e.g. sprints won
  * @property {number} distancePoints
  * @property {number} streak            right answers in a row
  * @property {number} bestStreak
@@ -250,6 +251,7 @@
  * @property {(code: string) => boolean} submitGuess
  * @property {() => boolean} stay         after the answer: keep riding this road
  * @property {() => boolean} flyOn        after the answer or a stay: new country, or the end if time is up
+ * @property {(points: number) => boolean} addBonus   extra points from outside the questions
  * @property {() => boolean} finish       end the ride now
  */
 

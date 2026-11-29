@@ -4,17 +4,20 @@ Status: approved 29 November 2026. All eight recommended choices below (D1 to
 D8) were accepted as written. The answers to section 5 and what they change
 are in section 5.
 
-Progress:
-- **M1, M2 and M3 are built** and playable with the test pedals: the World
-  Tour loop, scoring, sound effects, the answer map, the road bar as the leg,
-  the main menu, rider profiles, the settings screen and the how-to-play cards.
-- **Every finished ride is already saved to the rider's profile:** totals,
-  high score per ride length, split times, passport stamps, badges and ride
-  history. The ride summary names what is new, and the menu shows the weekly goal.
-- **Not built yet:** the Records screen and split times shown during a ride
-  (M4), the Passport and badges screen (M5), music (M6), sprint zones on
-  screen (M7, the logic exists and its two settings are hidden until then),
-  the Android app (M8).
+Progress (29 November 2026):
+- **Built and playable:** M1 the World Tour loop, M2 scoring and feel, M3 menu,
+  riders and settings, M4 records and split times, M5 passport, badges and the
+  weekly goal, M6 music, M7 sprint zones and wrong-answer difficulty, M9 look
+  and feel.
+- **M6 music is built:** five tracks are bundled in `assets/music/` (about
+  26 MB, sources and licences in `assets/music/CREDITS.md`), with a Music
+  setting (off, quiet, medium, loud) and the required credits in Settings.
+  Nobody has listened to them in the game yet.
+- **M8 Android: the web side is built, the app is written but never built.**
+  The game reads a Bluetooth pedal sensor through the Android app's bridge or
+  through Web Bluetooth, and was tested with a simulated sensor, never a real
+  one. The Android project in `android/` has not been compiled: this Mac has
+  no Android build tools.
 
 ## 1. The game in one paragraph
 
@@ -273,8 +276,18 @@ game as its speed source, check performance on the bike's own screen
 (Time-lapse is the style most likely to struggle there), and show clear
 messages when the connection or the sensor drops.
 
-Order: M1, M2, M3, M4, M5, M6, M7, with M8 starting once D9 is confirmed and
-the bike's Bluetooth signal is known.
+**M9. Look and feel.** Added 29 November 2026 at your request: make the app
+appealing to look at, not just usable. One visual identity across every
+screen: an illustrated main menu with a little motion, buttons and cards with
+depth, drawn icons in place of emoji where emoji look weak, screen-to-screen
+transitions, passport stamps that look like stamps, a small chart of the
+weeks on the Records screen, and confetti for a new record or a new stamp.
+Done when every screen shares the same look and nothing reads as a plain form.
+It comes after the screens of M4, M5 and M7 exist, so the pass covers them all.
+
+Order: M4, M5, M7, then M9, with M6 (music) and M8 (Android) alongside. M6
+needs your approval of the tracks before any are downloaded. M8 needs Android
+build tools installed on this Mac and the bike's Bluetooth signal identified.
 
 ## 8. Not in this plan
 
@@ -291,3 +304,22 @@ the bike's Bluetooth signal is known.
 - **Country coverage** is a hand-made list of 81 countries. Some drops land
   far from the country's typical scenery, and a few may have thin coverage.
 - **Music** depends on finding tracks whose licences allow this use.
+
+## 10. Music (all five bundled on 29 November 2026)
+
+Researched 29 November 2026 from the listing and licence pages; nobody has
+listened to these yet, so the moods are the artists' own descriptions.
+
+| Track | Artist | Licence | Size | Mood |
+|---|---|---|---|---|
+| Chill lofi inspired (loop edit) | omfgdude, loop by qubodup | CC0, no credit needed | 2.4 MB | calm lo-fi piano, loops cleanly |
+| Carefree | Kevin MacLeod | CC BY 4.0, credit required | 6.6 MB | bright ukulele and marimba |
+| Bossa Antigua | Kevin MacLeod | CC BY 4.0, credit required | 9.1 MB | relaxed bossa nova, the "travel" one |
+| Funky House | Of Far Different Nature | CC0 | 2.8 MB | sunny and more energetic |
+| Easy Lemon | Kevin MacLeod | CC BY 4.0, credit required | 5.1 MB | calm guitar and marimba |
+
+Alternates: "Travel to the Horizon" by Komiku (CC0, 4 MB, short) and
+"Countryside" by TAD (CC0, 2.2 MB). Sources are opengameart.org and
+incompetech.com. Credits for the CC BY tracks are shown in Settings.
+FreePD, the plan's first idea, has closed. Pixabay was ruled out because its
+licence forbids offering the files on their own, which a public repository does.

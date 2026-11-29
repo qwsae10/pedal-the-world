@@ -47,6 +47,10 @@ export const SETTINGS = [
     options: () => plain(config.TRAVEL_MULTIPLIERS, (v) => `×${v}`),
   },
   { key: 'sound', group: 'General', label: 'Sound effects', default: true, options: () => onOff },
+  {
+    key: 'music', group: 'General', label: 'Music', default: 0.5, soon: config.MUSIC_TRACKS.length === 0,
+    options: () => [{ value: 0, label: 'Off' }, { value: 0.25, label: 'Quiet' }, { value: 0.5, label: 'Medium' }, { value: 0.8, label: 'Loud' }],
+  },
 
   {
     key: 'rideMinutes', group: 'Difficulty', label: 'Usual ride length', default: config.DEFAULT_RIDE_LENGTH_MIN,
@@ -75,16 +79,22 @@ export const SETTINGS = [
     ],
   },
   {
-    key: 'sprints', group: 'Difficulty', label: 'Sprint zones', default: false, soon: true,
+    key: 'sprints', group: 'Difficulty', label: 'Sprint zones', default: false,
     text: 'Now and then, a short burst for bonus points.',
     options: () => onOff,
   },
   {
-    key: 'sprintTargetMps', group: 'Difficulty', label: 'Sprint target', default: 12 * MPS_PER_MPH, soon: true,
+    key: 'sprintTargetMps', group: 'Difficulty', label: 'Sprint target', default: 12 * MPS_PER_MPH,
     text: 'The speed to hold during a sprint.',
     options: (units) => (units === 'mi'
       ? plain([8, 10, 12, 14, 16, 18, 20].map((v) => v * MPS_PER_MPH), (v) => speedLabel(v, 'mi'))
       : plain([12, 16, 20, 24, 28, 32].map((v) => v * MPS_PER_KMH), (v) => speedLabel(v, 'km'))),
+  },
+
+  {
+    key: 'gearM', group: 'Difficulty', label: 'One pedal turn moves you', default: 5.5,
+    text: 'For bikes that only count pedal turns. Bigger means more speed for the same pedalling.',
+    options: (units) => plain([3.5, 4.5, 5.5, 6.5, 8], (v) => `${speedLabel(v, units)} at 60 turns a minute`),
   },
 
   {

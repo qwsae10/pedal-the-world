@@ -1,6 +1,7 @@
 // Full-screen layer for World Tour's question, its answer and the ride summary.
 import { el, button, clear, append } from './dom.js';
 import { formatDistance, formatDuration, distanceUnitLabel } from './format.js';
+import { confetti } from './confetti.js';
 
 /** "FR" -> the French flag emoji. */
 export function flagOf(code) {
@@ -62,8 +63,11 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
       root.hidden = false;
     },
 
-    /** @param {import('../contracts.js').TourState} state */
-    showReveal(state) {
+    /**
+     * @param {import('../contracts.js').TourState} state
+     * @param {{newStamp?: boolean}} [extra]  newStamp: her first right answer for this country
+     */
+    showReveal(state, { newStamp = false } = {}) {
       flyLabel = state.timeUp ? 'See results' : 'Fly on ✈';
       flyBtn = button(flyLabel, onFly, { cls: 'primary' });
       let streak = '';
@@ -72,6 +76,7 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
         if (state.multiplier > 1) streak += ` · next answer ×${state.multiplier}`;
       }
       if (map) map.show(state.answer, state.guess);
+      if (newStamp) confetti(root, { pieces: 40 });
       clear(panel);
       panel.classList.remove('is-right', 'is-miss');
       void panel.offsetWidth;   // restart the animation
@@ -82,6 +87,7 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
             el('h2', { class: `guess-title ${state.correct ? 'is-correct' : 'is-wrong'}`, role: 'status' },
               state.correct ? `✓ Correct! +${points(state.lastPoints)}` : '✗ Not this time'),
             el('p', { class: 'reveal-line' }, `${flagOf(state.answer.code)} It was ${state.answer.name}`),
+            newStamp && el('p', { class: 'reveal-stamp' }, '📮 New passport stamp!'),
             streak && el('p', { class: 'reveal-streak' }, streak)),
           map && map.el),
         choiceGrid(state, true),
@@ -103,7 +109,7 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
      * @param {{state: import('../contracts.js').TourState, news: import('../core/rideRecord.js').RideNews|null}} r
      *   news: what the ride added to her records; null if it was too short to keep
      */
-    showResults({ state, news }) {
+    showResults({ state, news, splits = [] }) {
       const right = state.results.filter((r) => r.correct).length;
       const rows = state.results.map((r) => el('li', { class: `result-row ${r.correct ? 'is-correct' : 'is-wrong'}` },
         el('span', { class: 'result-mark', 'aria-hidden': 'true' }, r.correct ? '✓' : '✗'),
@@ -121,6 +127,7 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
         for (const b of news.newBadges) firsts.push(`🏅 ${b.name}`);
       }
       const again = button('Ride again', onRideAgain, { cls: 'primary' });
+      if (news && (news.isNewHighScore || news.newBadges.length || news.bestSplit)) confetti(root, { pieces: 90 });
       clear(panel);
       panel.classList.remove('is-right', 'is-miss');
       append(panel, [
@@ -132,6 +139,9 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
           + ` · ${points(state.distancePoints)} points from pedalling`),
         state.results.length > 0 && el('p', { class: 'muted-line' },
           `${right} of ${state.results.length} countries right · best streak ${state.bestStreak}`),
+        splits.length > 0 && el('p', { class: 'muted-line' },
+          `${units === 'mi' ? 'Miles' : 'Kilometres'}: ${splits.map((s) => formatDuration(s.ms)).join(' · ')}`),
+        state.bonusPoints > 0 && el('p', { class: 'muted-line' }, `${points(state.bonusPoints)} bonus points from sprints`),
         !news && el('p', { class: 'muted-line' }, 'Too short to count as a ride this time.'),
         rows.length > 0 && el('ul', { class: 'result-list' }, rows),
         el('div', { class: 'btn-row' }, again, button('Home', onHome)),

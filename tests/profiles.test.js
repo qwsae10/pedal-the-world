@@ -46,6 +46,13 @@ test('settings: a sprint target saved in mph is still valid after switching to k
   assertClose(cleanSettings({ units: 'km', sprintTargetMps: mph12 }).sprintTargetMps, mph12, 1e-9);
 });
 
+test('settings: pedal gearing is labelled by the speed it gives', () => {
+  const gear = SETTINGS.find((d) => d.key === 'gearM');
+  assertEqual(gear.options('mi')[2].label, '12 mph at 60 turns a minute');
+  assertEqual(gear.options('km')[2].label, '20 km/h at 60 turns a minute');
+  assertEqual(defaultSettings().gearM, 5.5);
+});
+
 test('settings: the game rules come out in the shape the tour game takes', () => {
   assertEqual(tourConfig({ ...defaultSettings(), legLengthM: 480, choicesStart: 4, choicesEnd: 2, optionDifficulty: 'easy' }),
     { LEG_LENGTH_M: 480, CHOICES_START: 4, CHOICES_END: 2, OPTION_DIFFICULTY: 'easy' });

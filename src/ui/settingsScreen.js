@@ -1,13 +1,16 @@
 // Settings for the rider who is riding now. The screen draws itself from the
 // list in src/core/settings.js: every setting is a row of big buttons.
 import { el, button } from './dom.js';
+import { icon } from './icons.js';
 import { SETTINGS } from '../core/settings.js';
+import { createSensorPanel } from './sensorPanel.js';
 
 const same = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-6 : a === b);
 
 export function createSettingsScreen(ctx, nav) {
-  const { profiles, sound } = ctx;
+  const { profiles, sound, sensor, music } = ctx;
   const body = el('div', { class: 'settings-body' });
+  const sensorPanel = createSensorPanel(sensor, () => profiles.settings().units);
   let armed = false;   // "erase" has been tapped once
 
   function row(def, settings) {
@@ -19,6 +22,8 @@ export function createSettingsScreen(ctx, nav) {
         onclick: () => {
           if (!profiles.setSetting(def.key, o.value)) return;
           if (def.key === 'sound') { sound.setMuted(!o.value); sound.play('drop'); }
+          if (def.key === 'gearM') sensor.setGearing(o.value);
+          if (def.key === 'music') music.setLevel(o.value);
           render();
         },
       }, o.label);
@@ -46,19 +51,26 @@ export function createSettingsScreen(ctx, nav) {
       armed = false;
       render();
     }, { cls: armed ? 'danger is-armed' : 'danger' });
-    body.replaceChildren(
+    body.replaceChildren(...[
+      sensorPanel.root,
       ...groups.map((g) => el('section', { class: 'panel setting-group' }, el('h2', { class: 'setting-group-title' }, g.name), g.rows)),
+      music.available && el('section', { class: 'panel setting-group' },
+        el('h2', { class: 'setting-group-title' }, 'Music credits'),
+        el('ul', { class: 'credits' }, music.tracks.map((t) => el('li', {},
+          el('span', { class: 'setting-label' }, `${t.title} · ${t.artist}`),
+          el('span', { class: 'setting-text' }, t.credit || 'Public domain (CC0)'))))),
       el('section', { class: 'panel setting-group' },
         el('h2', { class: 'setting-group-title' }, 'Records'),
         el('p', { class: 'setting-text' }, 'Scores, distance, stamps and badges go back to zero. Settings and the rider stay.'),
-        el('div', { class: 'btn-row' }, erase)));
+        el('div', { class: 'btn-row' }, erase)),
+    ].filter(Boolean));
   }
   render();
 
   const profile = profiles.active();
-  const back = button('← Back', nav.home, { cls: 'primary' });
+  const back = el('button', { type: 'button', class: 'btn primary back-btn', onclick: nav.home }, icon('back'), 'Back');
   const root = el('div', { class: 'screen page' },
     el('header', { class: 'page-head' }, back, el('h1', { class: 'page-title' }, `Settings · ${profile.avatar} ${profile.name}`)),
     body);
-  return { el: root, destroy() {}, focus() { back.focus({ preventScroll: true }); } };
+  return { el: root, destroy() { sensorPanel.destroy(); }, focus() { back.focus({ preventScroll: true }); } };
 }

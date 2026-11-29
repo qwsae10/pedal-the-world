@@ -4,6 +4,8 @@ import { createHomeScreen } from './home.js';
 import { createRideScreen } from './rideScreen.js';
 import { createSettingsScreen } from './settingsScreen.js';
 import { createRidersScreen } from './ridersScreen.js';
+import { createRecordsScreen } from './recordsScreen.js';
+import { createPassportScreen } from './passportScreen.js';
 
 /** Loading screen with an optional error and Retry button. */
 export function createLoadingScreen(appName) {
@@ -26,24 +28,37 @@ export function createLoadingScreen(appName) {
 export function createApp(root) {
   let current = null;
   let ctx = null;
+  let atHome = false;
 
   function show(screen) {
     if (current) current.destroy();
     current = screen;
+    atHome = false;
     root.replaceChildren(screen.el);
     if (screen.focus) screen.focus();
   }
   const nav = {
-    home: () => show(createHomeScreen(ctx, nav)),
+    home: () => { show(createHomeScreen(ctx, nav)); atHome = true; },
     /** minutes: length of the ride, 0 = no limit */
     ride: (minutes) => show(createRideScreen(ctx, minutes, nav)),
     settings: () => show(createSettingsScreen(ctx, nav)),
     riders: () => show(createRidersScreen(ctx, nav)),
+    records: () => show(createRecordsScreen(ctx, nav)),
+    passport: () => show(createPassportScreen(ctx, nav)),
   };
   return {
     show,
     nav,
     /** Called once everything is loaded. */
-    ready(context) { ctx = context; nav.home(); },
+    ready(context) {
+      ctx = context;
+      // Android's back button: pause a ride, go home from any other screen, leave the app from home.
+      if (ctx.sensor) ctx.sensor.setBackHandler(() => {
+        if (atHome) return false;
+        if (current && current.back) current.back(); else nav.home();
+        return true;
+      });
+      nav.home();
+    },
   };
 }

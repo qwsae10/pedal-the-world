@@ -1,12 +1,13 @@
 // Riders: who uses this bike. Each rider has their own records and settings.
 // Tap a rider to make them the one riding now.
 import { el, button } from './dom.js';
+import { icon } from './icons.js';
 import { AVATARS } from '../core/profiles.js';
 import { topScore } from '../core/rideRecord.js';
 import { formatDistance, distanceUnitLabel } from './format.js';
 
 export function createRidersScreen(ctx, nav) {
-  const { profiles, sound } = ctx;
+  const { profiles, sound, sensor, music } = ctx;
   const body = el('div', { class: 'settings-body' });
   let renaming = false;
   let armed = false;   // "remove" has been tapped once
@@ -14,6 +15,8 @@ export function createRidersScreen(ctx, nav) {
   function switchTo(id) {
     profiles.setActive(id);
     sound.setMuted(!profiles.settings().sound);
+    sensor.setGearing(profiles.settings().gearM);
+    music.setLevel(profiles.settings().music);
     renaming = false;
     armed = false;
     render();
@@ -82,7 +85,7 @@ export function createRidersScreen(ctx, nav) {
   }
   render();
 
-  const back = button('← Back', nav.home, { cls: 'primary' });
+  const back = el('button', { type: 'button', class: 'btn primary back-btn', onclick: nav.home }, icon('back'), 'Back');
   const root = el('div', { class: 'screen page' },
     el('header', { class: 'page-head' }, back, el('h1', { class: 'page-title' }, 'Riders')),
     body);

@@ -248,3 +248,17 @@ test('tour: the wrong-answer difficulty setting reaches the choices', async () =
   assert((await continents('easy')).every((c) => c !== 'Europe'), 'easy: nothing else from Europe');
   assert((await continents('hard')).every((c) => c === 'Europe'), 'hard: France\'s neighbours');
 });
+
+test('tour: bonus points add to the score until the ride is over', async () => {
+  const { game } = newGame();
+  await game.startLeg();
+  game.update({ pedalledM: 100, elapsedMs: 20000 });
+  assert(game.addBonus(150));
+  assert(!game.addBonus(0));
+  assert(!game.addBonus(-5));
+  let st = game.getState();
+  assertEqual([st.bonusPoints, st.score], [150, 160]);
+  game.finish();
+  assert(!game.addBonus(150));
+  assertEqual(game.getState().score, 160);
+});

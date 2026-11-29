@@ -84,6 +84,14 @@ export function createSound({ volume = 0.5, muted: startMuted = false } = {}) {
     streak: (t) => run([523.25, 659.25, 783.99, 1046.5, 1318.5], t, 0.06, { type: 'triangle', dur: 0.2, gain: 0.24 }),
     /** Flying to a new country. */
     fly: (t) => rush(t, 0.7, 260, 2600),
+    /** A mile or kilometre done. */
+    split: (t) => run([987.77, 1318.5], t, 0.08, { dur: 0.18, gain: 0.2 }),
+    /** A country stamped in the passport for the first time. */
+    stamp: (t) => { tone(196, t, 0.12, { type: 'triangle', gain: 0.35, slideTo: 98 }); run([1046.5, 1568], t + 0.12, 0.09, { dur: 0.3, gain: 0.22 }); },
+    /** A sprint is starting. */
+    sprint: (t) => run([440, 440, 880], t, 0.16, { type: 'square', dur: 0.12, gain: 0.12 }),
+    /** A sprint won. */
+    sprintWon: (t) => run([659.25, 783.99, 1046.5, 1318.5, 1568], t, 0.07, { type: 'triangle', dur: 0.22, gain: 0.24 }),
     /** The clock has run out: this is the last one. */
     lastOne: (t) => run([880, 880], t, 0.18, { dur: 0.14, gain: 0.22 }),
     /** The ride is over. */

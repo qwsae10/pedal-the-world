@@ -5,6 +5,8 @@ import { createCountryIndex } from './core/countries.js';
 import { createProfileStore } from './core/profiles.js';
 import { createApp, createLoadingScreen } from './ui/app.js';
 import { createSound } from './ui/sound.js';
+import { createBikeSensor } from './ui/bikeSensor.js';
+import { createMusic } from './ui/music.js';
 
 function makeStore() {
   try {
@@ -40,6 +42,8 @@ async function boot() {
       provider: createGooglePanoProvider(maps),
       profiles,
       sound: createSound({ volume: config.SOUND_VOLUME, muted: !profiles.settings().sound }),
+      sensor: createBikeSensor({ metresPerCrankRev: profiles.settings().gearM }),
+      music: createMusic({ tracks: config.MUSIC_TRACKS, level: profiles.settings().music }),
       config,
     });
   } catch (e) {

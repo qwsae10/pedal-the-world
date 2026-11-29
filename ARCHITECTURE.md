@@ -10,6 +10,8 @@ also any desktop browser. No typing anywhere. Big touch targets (min 72px).
 
 - Plain JavaScript ES modules with JSDoc types. No TypeScript, no bundler, no CDN
   libraries other than the Google Maps JS API.
+- Every preference is a rider setting (src/core/settings.js), saved in the
+  rider's profile. Nothing is read from or written to localStorage directly.
 - `src/core/**` is pure logic: it must not touch `window`, `document`, `google`
   or `localStorage` directly. Anything external is injected (see contracts).
   This keeps it testable in `jsc` and swappable on the bike.
@@ -39,6 +41,7 @@ src/core/splits.js          mile or kilometre split times
 src/core/passport.js        country stamps and badges
 src/core/weeklyGoal.js      rides this week against the weekly goal
 src/core/sprint.js          sprint zones (optional)
+src/core/speed/bleParsers.js  Bluetooth bike sensor packets into speed
 src/core/storage.js         high score and lifetime stats
 src/data/countries.json     simplified country polygons
 src/maps/googlePano.js      PanoProvider backed by Google StreetViewService
@@ -56,6 +59,16 @@ src/ui/stylePicker.js       the ride style choice (pause menu)
 src/ui/tourOverlay.js       the question, the answer and the ride summary
 src/ui/worldMap.js          the small world map in the answer
 src/ui/sound.js             sound effects made in code
+src/ui/music.js             background music from bundled tracks
+src/ui/recordsScreen.js     bests, totals, weeks and recent rides
+src/ui/passportScreen.js    country stamps and badges
+src/ui/bikeSensor.js        the Bluetooth pedal sensor (Android bridge or Web Bluetooth)
+src/ui/sensorPanel.js       "Bike sensor" in Settings
+src/ui/scenery.js           the picture behind the main menu
+src/ui/icons.js             drawn icons
+src/ui/confetti.js          confetti for records and new stamps
+android/                    the Android app: a full-screen window onto the game plus
+                            Bluetooth. Never built: see android/README.md
 tests/*.test.js             pure-logic tests
 tests/harness.js            tiny test runner (works in jsc and in a browser)
 tests/index.html            runs all tests in a browser

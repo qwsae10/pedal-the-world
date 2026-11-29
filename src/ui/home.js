@@ -1,10 +1,12 @@
 // Main menu: who is riding, one tap to start a ride, this week's goal, and the
 // way into Settings and Riders.
-import { el, button } from './dom.js';
+import { el } from './dom.js';
 import { formatDistance, distanceUnitLabel } from './format.js';
 import { topScore } from '../core/rideRecord.js';
 import { weekProgress } from '../core/weeklyGoal.js';
 import { createHowTo } from './howTo.js';
+import { createScenery } from './scenery.js';
+import { icon } from './icons.js';
 
 /** "2 of 3 rides this week" or a cheer once the goal is met. */
 function weekLine(profile, nowMs) {
@@ -40,21 +42,25 @@ export function createHomeScreen(ctx, nav) {
   const riderBtn = el('button', { type: 'button', class: 'btn rider-chip', 'aria-label': `Rider: ${profile.name}. Tap to change.`, onclick: nav.riders },
     el('span', { class: 'rider-avatar', 'aria-hidden': 'true' }, profile.avatar), profile.name);
 
+  const menu = (name, label, go) => el('button', { type: 'button', class: 'btn menu-btn', onclick: go }, icon(name), label);
   const root = el('div', { class: 'screen home' },
-    el('div', { class: 'home-inner' },
+    createScenery(),
+    el('div', { class: 'home-scroll' }, el('div', { class: 'home-inner' },
       el('div', { class: 'home-top' }, riderBtn, el('h1', { class: 'app-name' }, config.APP_NAME)),
       el('p', { class: 'home-lead' }, 'Ride the world. Guess the country. How long today?'),
       el('div', { class: 'modes lengths', role: 'group', 'aria-label': 'Start a ride' }, lengths),
       el('p', { class: 'week-line', role: 'status' }, weekLine(profile, Date.now())),
       el('div', { class: 'menu-row' },
-        button('⚙ Settings', nav.settings),
-        button('👥 Riders', nav.riders),
-        button('❓ How to play', () => howTo.show())),
+        menu('passport', 'Passport', nav.passport),
+        menu('trophy', 'Records', nav.records),
+        menu('gear', 'Settings', nav.settings),
+        menu('riders', 'Riders', nav.riders),
+        menu('help', 'How to play', () => howTo.show())),
       el('div', { class: 'panel stats', role: 'group', 'aria-label': 'Your records' },
         stat('Best score', Math.round(topScore(profile)).toLocaleString('en-US')),
         stat('Total distance', formatDistance(profile.stats.totalDistanceM, units), distanceUnitLabel(units)),
         stat('Rides', String(profile.stats.ridesCompleted)),
-        stat('Passport stamps', String(Object.keys(profile.passport).length)))),
+        stat('Passport stamps', String(Object.keys(profile.passport).length))))),
     howTo.root);
 
   return {
