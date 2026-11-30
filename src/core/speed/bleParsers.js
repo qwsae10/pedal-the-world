@@ -209,13 +209,26 @@ const positive = (v, fallback) => (typeof v === 'number' && isFinite(v) && v > 0
  * revolution data (bit 5: uint16 revolutions + uint16 event time in 1/1024 s).
  * Pedal balance (bit 0, 1 byte) and accumulated torque (bit 2, 2 bytes) come
  * before them and are skipped.
+ *
+ * The MYX / BODi bike's own sensor ("BKSNSR…") sends this packet with every
+ * byte XORed with 0xAA, presumably so that only its maker's apps read it. That
+ * always sets flag bits the standard reserves as zero, which is how it is
+ * recognised here and undone. Seen on the bike on 29 November 2026:
+ * 8aa2aaaaf2a99a15af9d is flags 0x0820, 0 W, crank count 856.
  * @param {PacketInput} bytes
  * @returns {{powerW: number, wheelRevs: number|null, wheelTicks: number|null, crankRevs: number|null, crankTicks: number|null}|null}
- *   times as raw ticks (wheel 1/2048 s, crank 1/1024 s); null if the packet is too short
+ *   times as raw ticks (wheel 1/2048 s, crank 1/1024 s); null if the packet is too short or makes no sense
  */
+const POWER_RESERVED_FLAGS = 0xe000;   // bits 13 to 15: always zero in a real packet
+const POWER_MASK = 0xaa;                // the MYX sensor's scrambling
+
 export function parsePowerMeasurement(bytes) {
-  const b = toBytes(bytes);
+  let b = toBytes(bytes);
   if (!b || b.length < 4) return null;
+  if ((u16(b, 0) & POWER_RESERVED_FLAGS) !== 0) {
+    b = b.map((v) => v ^ POWER_MASK);
+    if ((u16(b, 0) & POWER_RESERVED_FLAGS) !== 0) return null;
+  }
   const flags = u16(b, 0);
   let i = 4;
   if (flags & 0x01) i += 1;

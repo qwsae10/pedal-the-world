@@ -276,3 +276,25 @@ test('ble: power sensor: speed falls to zero when the pedals stop', () => {
   for (let t = 2000; t <= 6000; t += 1000) e.onPower(power({ watts: 0, crank: [11, 1024] }), t);   // same counts repeated
   assertEqual(e.read(6100).speedMps, 0);
 });
+
+test('ble: the MYX bike sensor scrambles its packets; they are unscrambled', () => {
+  // Captured from the bike with the pedals still.
+  assertEqual(parsePowerMeasurement('8aa2aaaaf2a99a15af9d'),
+    { powerW: 0, wheelRevs: null, wheelTicks: null, crankRevs: 856, crankTicks: 48944 });
+  // Any standard packet, scrambled the same way, reads the same as the plain one.
+  const plain = power({ watts: 135, wheel: [5000, 300], crank: [860, 52000] });
+  assertEqual(parsePowerMeasurement(plain.map((v) => v ^ 0xaa)), parsePowerMeasurement(plain));
+  // Reserved flag bits set either way round: not a packet we understand.
+  assertEqual(parsePowerMeasurement([0x00, 0xe0, 0, 0]), null);
+});
+
+test('ble: the MYX bike sensor: pedalling gives cadence and speed', () => {
+  const e = createSpeedEstimator({ metresPerCrankRev: 5.5 });
+  const scr = (o) => power(o).map((v) => v ^ 0xaa);
+  e.onPower(scr({ watts: 0, crank: [856, 48944] }), 0);
+  e.onPower(scr({ watts: 60, crank: [857, 48944 + 819] }), 800);    // 75 rpm
+  e.onPower(scr({ watts: 62, crank: [858, 48944 + 1638] }), 1600);
+  const r = e.read(1700);
+  assertClose(r.cadenceRpm, 75, 0.1);
+  assertClose(r.speedMps, (75 / 60) * 5.5, 0.01);
+});

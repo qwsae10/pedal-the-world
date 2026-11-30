@@ -29,6 +29,7 @@ export function createBikeSensor({ metresPerCrankRev } = {}) {
   let webDevice = null;
   let backHandler = null;
   let logged = 0;
+  let lastHex = '';
 
   const changed = () => { for (const l of [...changeListeners]) { try { l(); } catch (e) { /* a listener must not break the sensor */ } } };
   function setState(next, text = '') {
@@ -51,8 +52,8 @@ export function createBikeSensor({ metresPerCrankRev } = {}) {
         if (e.kind === 'csc') estimator.onCsc(e.hex, now);
         else if (e.kind === 'ftms') estimator.onIndoorBike(e.hex, now);
         else if (e.kind === 'power') estimator.onPower(e.hex, now);
-        // The first packets of each visit go to the log: enough to recognise a sensor we have not met.
-        if (logged < 40) { logged++; console.log('BIKE', e.kind, e.hex); }
+        // Changing packets go to the log for a while each visit: enough to recognise a sensor we have not met.
+        if (logged < 300 && e.hex !== lastHex) { logged++; lastHex = e.hex; console.log('BIKE', e.kind, e.hex); }
       } else if (e.type === 'device' && e.id) {
         devices.set(e.id, { id: e.id, name: e.name || 'Bike sensor', rssi: e.rssi });
         changed();
