@@ -1,6 +1,6 @@
 import { test, assert, assertEqual, assertClose } from './harness.js';
 import {
-  BLE, bytesFromHex, parseCscMeasurement, parseIndoorBikeData, createSpeedEstimator,
+  BLE, bytesFromHex, parseCscMeasurement, parseIndoorBikeData, createSpeedEstimator, parsePowerMeasurement,
 } from '../src/core/speed/bleParsers.js';
 
 // Little-endian packet builders so tests read as field values, not bytes.
@@ -217,4 +217,62 @@ test('ble: FTMS cadence-only bike: speed from cadence, split More Data packets',
   r = e.read(300);
   assertClose(r.speedMps, kmh(24), 1e-9);
   assertEqual([r.cadenceRpm, r.source], [90, 'ftms']);
+});
+
+// ---- Cycling Power Measurement (the MYX / BODi bike's sensor) ----
+const power = ({ watts = 0, wheel, crank, balance, torque }) => {
+  let flags = 0;
+  const body = [];
+  if (balance !== undefined) { flags |= 0x01; body.push(balance); }
+  if (torque !== undefined) { flags |= 0x04; body.push(...le(torque, 2)); }
+  if (wheel) { flags |= 0x10; body.push(...le(wheel[0], 4), ...le(wheel[1], 2)); }
+  if (crank) { flags |= 0x20; body.push(...le(crank[0], 2), ...le(crank[1], 2)); }
+  return [...le(flags, 2), ...le(watts & 0xffff, 2), ...body];
+};
+
+test('ble: power measurement: power alone, and with wheel and crank data', () => {
+  assertEqual(parsePowerMeasurement(power({ watts: 120 })), { powerW: 120, wheelRevs: null, wheelTicks: null, crankRevs: null, crankTicks: null });
+  assertEqual(parsePowerMeasurement(power({ watts: -5, wheel: [70000, 2048], crank: [12, 1024] })),
+    { powerW: -5, wheelRevs: 70000, wheelTicks: 2048, crankRevs: 12, crankTicks: 1024 });
+  assertEqual(parsePowerMeasurement(power({ watts: 90, crank: [3, 500] })).crankRevs, 3);
+});
+
+test('ble: power measurement: fields before the revolution data are skipped', () => {
+  const r = parsePowerMeasurement(power({ watts: 200, balance: 50, torque: 777, wheel: [9, 100], crank: [4, 200] }));
+  assertEqual([r.wheelRevs, r.wheelTicks, r.crankRevs, r.crankTicks], [9, 100, 4, 200]);
+});
+
+test('ble: power measurement: a packet shorter than its flags promise is refused', () => {
+  const full = power({ watts: 100, wheel: [1, 2], crank: [3, 4] });
+  assertEqual(parsePowerMeasurement(full.slice(0, full.length - 1)), null);
+  assertEqual(parsePowerMeasurement([0x00, 0x00, 0x10]), null);
+  assert(parsePowerMeasurement(power({ watts: 1 }).concat([9, 9])) !== null, 'extra bytes are ignored');
+});
+
+test('ble: power sensor: cadence from its crank counts gives speed', () => {
+  const e = createSpeedEstimator({ metresPerCrankRev: 5.5 });
+  e.onPower(power({ watts: 80, crank: [10, 0] }), 0);
+  e.onPower(power({ watts: 80, crank: [11, 1024] }), 1000);   // one turn a second = 60 rpm
+  const r = e.read(1100);
+  assertClose(r.cadenceRpm, 60, 1e-9);
+  assertClose(r.speedMps, 5.5, 1e-9);
+  assertEqual(r.source, 'crank');
+});
+
+test('ble: power sensor: its wheel clock runs at 2048 ticks a second', () => {
+  const e = createSpeedEstimator({ wheelCircumferenceM: 2 });
+  e.onPower(power({ wheel: [100, 0] }), 0);
+  e.onPower(power({ wheel: [103, 2048] }), 1000);   // three turns in one second
+  const r = e.read(1100);
+  assertClose(r.speedMps, 6, 1e-9);
+  assertEqual(r.source, 'wheel');
+});
+
+test('ble: power sensor: speed falls to zero when the pedals stop', () => {
+  const e = createSpeedEstimator();
+  e.onPower(power({ crank: [10, 0] }), 0);
+  e.onPower(power({ crank: [11, 1024] }), 1000);
+  assert(e.read(1200).speedMps > 0);
+  for (let t = 2000; t <= 6000; t += 1000) e.onPower(power({ watts: 0, crank: [11, 1024] }), t);   // same counts repeated
+  assertEqual(e.read(6100).speedMps, 0);
 });

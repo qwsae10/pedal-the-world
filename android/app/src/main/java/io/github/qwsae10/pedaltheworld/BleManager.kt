@@ -304,6 +304,7 @@ class BleManager(
         val services = JSONArray()
         if (CSC_SERVICE in uuids) services.put("csc")
         if (FTMS_SERVICE in uuids) services.put("ftms")
+        if (POWER_SERVICE in uuids) services.put("power")
         // Everything nearby goes to the log, for working out what a new bike calls itself.
         Log.i(TAG_SCAN, "$id name='$name' rssi=${result.rssi} services=$uuids")
         // The page is only shown likely bike sensors, not every phone and TV in the house.
@@ -502,6 +503,15 @@ class BleManager(
         g.getService(FTMS_SERVICE)?.getCharacteristic(INDOOR_BIKE_DATA)?.let {
             if (enableNotifications(g, it)) found = true
         }
+        // The MYX bike's own sensor is a Cycling Power sensor: its measurements
+        // carry the wheel and crank counts the game works speed out from.
+        g.getService(POWER_SERVICE)?.getCharacteristic(POWER_MEASUREMENT)?.let {
+            if (enableNotifications(g, it)) found = true
+        }
+        // What this sensor offers, for working out a bike we have not met before.
+        for (service in g.services) {
+            Log.i(TAG_SCAN, "service ${service.uuid}: " + service.characteristics.joinToString { "${it.uuid}(${it.properties})" })
+        }
         if (!found) {
             // Not a usable sensor: forget it and do not retry.
             if (targetId == prefs.getString(KEY_ID, null)) {
@@ -573,6 +583,7 @@ class BleManager(
         val kind = when (uuid) {
             CSC_MEASUREMENT -> "csc"
             INDOOR_BIKE_DATA -> "ftms"
+            POWER_MEASUREMENT -> "power"
             else -> return
         }
         val hex = toHex(value)
@@ -658,7 +669,7 @@ class BleManager(
     companion object {
         private const val TAG = "BleManager"
         private const val TAG_SCAN = "BleScan"
-        private val BIKE_NAME = Regex("bike|myx|bodi|cadence|speed|sensor|csc|ftms|spin|cycle", RegexOption.IGNORE_CASE)
+        private val BIKE_NAME = Regex("bike|myx|bodi|cadence|speed|sensor|snsr|csc|ftms|spin|cycle", RegexOption.IGNORE_CASE)
         private const val PREFS = "bike_bridge"
         private const val KEY_ID = "last_device_id"
         private const val KEY_NAME = "last_device_name"
@@ -680,6 +691,8 @@ class BleManager(
         private val CSC_MEASUREMENT: UUID = UUID.fromString("00002a5b-0000-1000-8000-00805f9b34fb")
         private val FTMS_SERVICE: UUID = UUID.fromString("00001826-0000-1000-8000-00805f9b34fb")
         private val INDOOR_BIKE_DATA: UUID = UUID.fromString("00002ad2-0000-1000-8000-00805f9b34fb")
+        private val POWER_SERVICE: UUID = UUID.fromString("00001818-0000-1000-8000-00805f9b34fb")
+        private val POWER_MEASUREMENT: UUID = UUID.fromString("00002a63-0000-1000-8000-00805f9b34fb")
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
         private val HEX = "0123456789abcdef".toCharArray()

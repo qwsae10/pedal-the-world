@@ -1,5 +1,6 @@
-// Turns raw Bluetooth LE bike sensor packets into speed. Supports the two
-// standard services: Cycling Speed and Cadence (CSC) and Fitness Machine (FTMS).
+// Turns raw Bluetooth LE bike sensor packets into speed. Supports the three
+// standard services: Cycling Speed and Cadence (CSC), Fitness Machine (FTMS)
+// and Cycling Power (the MYX / BODi bike's own sensor is one of these).
 // Layouts follow the Bluetooth SIG GATT Specification Supplement (GSS).
 // Pure logic: packet arrival times come in as arguments.
 
@@ -9,6 +10,8 @@ export const BLE = {
   CSC_MEASUREMENT: 0x2a5b,
   FTMS_SERVICE: 0x1826,
   INDOOR_BIKE_DATA: 0x2ad2,
+  POWER_SERVICE: 0x1818,
+  POWER_MEASUREMENT: 0x2a63,
 };
 
 /**
@@ -199,6 +202,36 @@ const positive = (v, fallback) => (typeof v === 'number' && isFinite(v) && v > 0
  * @param {SpeedEstimatorOptions} [opts]
  * @returns {SpeedEstimator}
  */
+/**
+ * Cycling Power Measurement (0x2A63): uint16 flags, sint16 instantaneous power
+ * in watts, then optional fields in flag order. Read here: wheel revolution
+ * data (bit 4: uint32 revolutions + uint16 event time in 1/2048 s) and crank
+ * revolution data (bit 5: uint16 revolutions + uint16 event time in 1/1024 s).
+ * Pedal balance (bit 0, 1 byte) and accumulated torque (bit 2, 2 bytes) come
+ * before them and are skipped.
+ * @param {PacketInput} bytes
+ * @returns {{powerW: number, wheelRevs: number|null, wheelTicks: number|null, crankRevs: number|null, crankTicks: number|null}|null}
+ *   times as raw ticks (wheel 1/2048 s, crank 1/1024 s); null if the packet is too short
+ */
+export function parsePowerMeasurement(bytes) {
+  const b = toBytes(bytes);
+  if (!b || b.length < 4) return null;
+  const flags = u16(b, 0);
+  let i = 4;
+  if (flags & 0x01) i += 1;
+  if (flags & 0x04) i += 2;
+  const hasWheel = (flags & 0x10) !== 0;
+  const hasCrank = (flags & 0x20) !== 0;
+  if (b.length < i + (hasWheel ? 6 : 0) + (hasCrank ? 4 : 0)) return null;
+  const out = { powerW: s16(b, 2), wheelRevs: null, wheelTicks: null, crankRevs: null, crankTicks: null };
+  if (hasWheel) { out.wheelRevs = u32(b, i); out.wheelTicks = u16(b, i + 4); i += 6; }
+  if (hasCrank) { out.crankRevs = u16(b, i); out.crankTicks = u16(b, i + 2); }
+  return out;
+}
+
+/** The power sensor counts wheel time twice as finely as the speed-and-cadence one. */
+const POWER_WHEEL_TICKS_PER_S = 2048;
+
 export function createSpeedEstimator(opts = {}) {
   const wheelCircumferenceM = positive(opts.wheelCircumferenceM, 2.1);
   const metresPerCrankRev = positive(opts.metresPerCrankRev, 5.5);
@@ -222,8 +255,11 @@ export function createSpeedEstimator(opts = {}) {
   }
   reset();
 
-  /** @param {number} metresPerRev used only to reject absurd samples */
-  function feedChannel(ch, revs, ticks, nowMs, metresPerRev) {
+  /**
+   * @param {number} metresPerRev used only to reject absurd samples
+   * @param {number} [ticksPerS]  the sensor's clock: 1024 a second unless told otherwise
+   */
+  function feedChannel(ch, revs, ticks, nowMs, metresPerRev, ticksPerS = TICKS_PER_S) {
     const hadBaseline = ch.revs !== null;
     const quietTooLong = ch.eventMs === null || nowMs - ch.eventMs > staleMs;
     const dRevs = hadBaseline ? (revs - ch.revs + ch.revWrap) % ch.revWrap : 0;
@@ -241,7 +277,7 @@ export function createSpeedEstimator(opts = {}) {
     // first revolution only sets a new baseline, and the old rate is forgotten.
     if (!hadBaseline || quietTooLong) { ch.revsPerS = null; return; }
     if (dTicks === 0) return;
-    const revsPerS = dRevs / (dTicks / TICKS_PER_S);
+    const revsPerS = dRevs / (dTicks / ticksPerS);
     // A reconnect with reset counters shows up as a huge jump; drop it.
     if (revsPerS * metresPerRev > MAX_SPEED_MPS) return;
     ch.revsPerS = revsPerS;
@@ -260,6 +296,14 @@ export function createSpeedEstimator(opts = {}) {
       const r = parseCscRaw(bytes);
       if (!r) return;
       if (r.wheelRevs !== null) feedChannel(wheel, r.wheelRevs, r.wheelTicks, nowMs, wheelCircumferenceM);
+      if (r.crankRevs !== null) feedChannel(crank, r.crankRevs, r.crankTicks, nowMs, metresPerCrankRev);
+    },
+
+    /** A Cycling Power Measurement packet: its wheel and crank counts work like the CSC ones. */
+    onPower(bytes, nowMs) {
+      const r = parsePowerMeasurement(bytes);
+      if (!r) return;
+      if (r.wheelRevs !== null) feedChannel(wheel, r.wheelRevs, r.wheelTicks, nowMs, wheelCircumferenceM, POWER_WHEEL_TICKS_PER_S);
       if (r.crankRevs !== null) feedChannel(crank, r.crankRevs, r.crankTicks, nowMs, metresPerCrankRev);
     },
 

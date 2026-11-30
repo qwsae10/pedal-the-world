@@ -28,6 +28,7 @@ export function createBikeSensor({ metresPerCrankRev } = {}) {
   let timer = 0;
   let webDevice = null;
   let backHandler = null;
+  let logged = 0;
 
   const changed = () => { for (const l of [...changeListeners]) { try { l(); } catch (e) { /* a listener must not break the sensor */ } } };
   function setState(next, text = '') {
@@ -47,7 +48,11 @@ export function createBikeSensor({ metresPerCrankRev } = {}) {
       if (e.type === 'back') return backHandler ? backHandler() === true : false;
       if (e.type === 'data') {
         const now = performance.now();
-        if (e.kind === 'csc') estimator.onCsc(e.hex, now); else if (e.kind === 'ftms') estimator.onIndoorBike(e.hex, now);
+        if (e.kind === 'csc') estimator.onCsc(e.hex, now);
+        else if (e.kind === 'ftms') estimator.onIndoorBike(e.hex, now);
+        else if (e.kind === 'power') estimator.onPower(e.hex, now);
+        // The first packets of each visit go to the log: enough to recognise a sensor we have not met.
+        if (logged < 40) { logged++; console.log('BIKE', e.kind, e.hex); }
       } else if (e.type === 'device' && e.id) {
         devices.set(e.id, { id: e.id, name: e.name || 'Bike sensor', rssi: e.rssi });
         changed();
@@ -68,8 +73,8 @@ export function createBikeSensor({ metresPerCrankRev } = {}) {
     setState('scanning');
     try {
       webDevice = await webBt.requestDevice({
-        filters: [{ services: [BLE.CSC_SERVICE] }, { services: [BLE.FTMS_SERVICE] }],
-        optionalServices: [BLE.CSC_SERVICE, BLE.FTMS_SERVICE],
+        filters: [{ services: [BLE.CSC_SERVICE] }, { services: [BLE.FTMS_SERVICE] }, { services: [BLE.POWER_SERVICE] }],
+        optionalServices: [BLE.CSC_SERVICE, BLE.FTMS_SERVICE, BLE.POWER_SERVICE],
       });
     } catch (e) {
       setState('idle');   // she closed the browser's device list
@@ -91,6 +96,7 @@ export function createBikeSensor({ metresPerCrankRev } = {}) {
       };
       await listen(BLE.CSC_SERVICE, BLE.CSC_MEASUREMENT, (v, t) => estimator.onCsc(v, t));
       await listen(BLE.FTMS_SERVICE, BLE.INDOOR_BIKE_DATA, (v, t) => estimator.onIndoorBike(v, t));
+      await listen(BLE.POWER_SERVICE, BLE.POWER_MEASUREMENT, (v, t) => estimator.onPower(v, t));
       if (!found) throw new Error('none');
       setState('connected');
     } catch (e) {
