@@ -3,6 +3,7 @@ import './countries.test.js';
 import './dropper.test.js';
 import './tour.test.js';
 import './tutor.test.js';
+import './clues.test.js';
 import './nextGoal.test.js';
 import './rideMeter.test.js';
 import './profiles.test.js';

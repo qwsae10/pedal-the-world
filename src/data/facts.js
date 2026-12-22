@@ -1,4 +1,4 @@
-// What the game tells her about each country.
+// What the game knows about each country. The clues are in clues.js.
 //   left      they drive on the left (Wikidata)
 //   hello     a greeting she might hear ('' where none could be confirmed)
 //   speaks    the main languages

@@ -3,10 +3,11 @@
 // countries she is ready for, and brings back the ones she missed.
 // Pure logic; what it learns is saved with her profile (see blankLearning).
 
-/** Saved with each rider. skill runs from 0 (just starting) to 3 (a geography champion). */
-export const blankLearning = () => ({ skill: 0, missed: [], places: [] });
-
+const START = 1;
 const MAX_SKILL = 3;
+/** Saved with each rider. grade runs from 0 (needs it easy) to 3 (a geography champion). */
+export const blankLearning = () => ({ grade: START, missed: [], places: [] });
+
 const PLACES_KEPT = 150;     // places not to repeat for a while
 const MISSED_KEPT = 12;
 
@@ -31,8 +32,10 @@ const FIXED = { easy: 0, medium: 2, hard: 3 };
 export function cleanLearning(saved) {
   const o = saved && typeof saved === 'object' ? saved : {};
   const strings = (v, keep) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string'))].slice(-keep) : []);
+  // Until 22 December 2026 this was called skill and everyone started at 0.
+  const grade = Number.isFinite(o.grade) ? o.grade : START + (Number.isFinite(o.skill) ? o.skill : 0);
   return {
-    skill: Number.isFinite(o.skill) ? Math.min(MAX_SKILL, Math.max(0, o.skill)) : 0,
+    grade: Math.min(MAX_SKILL, Math.max(0, grade)),
     missed: strings(o.missed, MISSED_KEPT),
     places: strings(o.places, PLACES_KEPT),
   };
@@ -47,7 +50,7 @@ export function cleanLearning(saved) {
  */
 export function createTutor({ learning, questions, facts, isStamped = () => false }) {
   let now = cleanLearning(learning);
-  const level = () => (questions in FIXED ? FIXED[questions] : Math.min(MAX_SKILL, Math.floor(now.skill + 1e-9)));
+  const level = () => (questions in FIXED ? FIXED[questions] : Math.min(MAX_SKILL, Math.floor(now.grade + 1e-9)));
   const knownOf = (code) => (facts[code] ? facts[code].known : 3);
 
   return {
@@ -68,7 +71,7 @@ export function createTutor({ learning, questions, facts, isStamped = () => fals
     learn({ answer, correct, tries, early }) {
       const step = !correct ? STEP.missed : tries > 1 ? STEP.second : early ? STEP.early : STEP.first;
       const others = now.missed.filter((c) => c !== answer.code);
-      now = cleanLearning({ ...now, skill: now.skill + step, missed: correct && tries === 1 ? others : [...others, answer.code] });
+      now = cleanLearning({ ...now, grade: now.grade + step, missed: correct && tries === 1 ? others : [...others, answer.code] });
     },
     visited(place) { now = cleanLearning({ ...now, places: [...now.places.filter((p) => p !== place), place] }); },
     /** What to save with the rider. */

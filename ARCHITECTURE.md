@@ -44,7 +44,8 @@ src/core/rideRecord.js      what a finished ride adds to a rider's profile
 src/core/rideLog.js         what happened on each ride, moment by moment, kept on the device
 src/core/flyOn.js           the wait before the next country, filled by time and pedalling
 src/data/places.js          towns and sights a leg can start in, each tried on Street View (tools/check-places.cjs)
-src/data/facts.js           greetings, languages and facts for the clues and postcards
+src/data/facts.js           greetings, languages and a fact for each country's postcard
+src/data/clues.js           three pieces of trivia for each country
 src/core/splits.js          mile or kilometre split times
 src/core/passport.js        country stamps and badges
 src/core/weeklyGoal.js      rides this week against the weekly goal

@@ -6,16 +6,18 @@ import facts from '../src/data/facts.js';
 const make = (o = {}) => createTutor({ learning: blankLearning(), questions: 'auto', facts, ...o });
 const result = (code, correct, tries = 1, early = false) => ({ answer: { code }, correct, tries, early });
 
-test('tutor: starts easy, gets harder with right answers and easier with misses', () => {
+test('tutor: starts a step up, gets harder with right answers and easier with misses', () => {
   const t = make();
-  assertEqual([t.level(), t.rules().optionDifficulty, t.rules().tries], [0, 'easy', 2]);
+  assertEqual([t.level(), t.rules().optionDifficulty, t.rules().tries], [1, 'normal', 2]);
   for (let i = 0; i < 5; i++) t.learn(result('FR', true));
-  assertEqual(t.level(), 1);
+  assertEqual(t.level(), 2);
   for (let i = 0; i < 20; i++) t.learn(result('FR', true));
   assertEqual([t.level(), t.rules().optionDifficulty], [3, 'hard']);
   t.learn(result('FR', false));
   t.learn(result('FR', false));
   assertEqual(t.level(), 1);
+  for (let i = 0; i < 3; i++) t.learn(result('FR', false));
+  assertEqual([t.level(), t.rules().optionDifficulty], [0, 'easy']);
 });
 
 test('tutor: settles where most answers are right', () => {
@@ -40,7 +42,7 @@ test('tutor: a setting fixes the level', () => {
 test('tutor: familiar countries first, new ones before old, missed ones again', () => {
   const t = make({ isStamped: (c) => c === 'FR' });
   assert(t.weigh('IT') > t.weigh('FR'), 'a new stamp is more fun');
-  assertEqual(t.weigh('KG'), 0, 'not on a first ride');
+  assert(t.weigh('KG') < t.weigh('IT') / 5, 'seldom on a first ride');
   t.learn(result('FR', false));
   assert(t.wasMissed('FR') && t.weigh('FR') > t.weigh('IT'));
   t.learn(result('FR', true, 2));
@@ -57,6 +59,7 @@ test('tutor: what it learnt survives a save, and a bad save does no harm', () =>
   const again = make({ learning: JSON.parse(JSON.stringify(t.learning())) });
   assertEqual(again.learning(), t.learning());
   assert(again.isStale('Rome') && again.wasMissed('JP'));
-  assertEqual(cleanLearning({ skill: 'x', missed: 7, places: [1, 'Oslo', 'Oslo'] }), { skill: 0, missed: [], places: ['Oslo'] });
+  assertEqual(cleanLearning({ grade: 'x', missed: 7, places: [1, 'Oslo', 'Oslo'] }), { grade: 1, missed: [], places: ['Oslo'] });
   assertEqual(cleanLearning(undefined), blankLearning());
+  assertEqual(cleanLearning({ skill: 0.6 }).grade, 1.6, 'a level saved by the older game counts from the new start');
 });

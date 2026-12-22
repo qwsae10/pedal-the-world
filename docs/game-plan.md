@@ -29,14 +29,15 @@ below, this is what the game does now.
 - **A ride is a trip.** A plane carries her between countries while the next one
   loads, each answer is a postcard with a fact and the route so far on a map,
   and the end of a ride shows the whole route.
-- **Clues.** Two light bulbs on the road bar each give a clue and take one wrong
+- **Clues.** Two light bulbs on the road bar each give a piece of trivia about the
+  country (`src/data/clues.js`, never its name or language) and take one wrong
   choice away. The question comes up at the flag.
-- **Questions adapt.** They start easy and follow how she does
+- **Questions adapt.** They start one step above easy and follow how she does
   (`src/core/tutor.js`); countries she missed come back. One "Questions" setting
   replaces the three difficulty settings. A miss gets a second try for half the points.
 - **Every turn of the pedals counts.** Distance and points add up during
   questions and postcards too, and the clock waits while she rests.
-- **94 countries, about 1,500 places**, each tried on live Street View. No more
+- **94 countries, about 1,400 places**, each tried on live Street View. No more
   random points.
 - **Six original tunes** that build as she pedals (`tools/make_music.py`). The
   five November tracks are still in `assets/music/`, unused.
