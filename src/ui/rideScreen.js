@@ -359,7 +359,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     flying = false;
     log.rolling(performance.now());
     zeroSince = speedNow() > 0.05 ? null : performance.now();
-    if (onRoad()) holdRoad(false);
+    if (onRoad() && !paused) holdRoad(false);
     flight.hide();
     if (tour.legIndex === 0) card.show({ icon: '🌍', text: 'Which country is this? Clues are on the way.', ms: 7000 });
   }
@@ -502,7 +502,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
 
   // ---- pause ----
   function pause() {
-    if (paused || finished || flying) return;
+    if (paused || finished) return;
     note('pause');
     paused = true;
     meter.pause();
@@ -519,7 +519,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     paused = false;
     log.rolling(performance.now());
     pauseMenu.hide();
-    if (onRoad() && !rescuing) holdRoad(false);
+    if (onRoad() && !rescuing && !flying) holdRoad(false);
     music.play();
     renderHint();
   }

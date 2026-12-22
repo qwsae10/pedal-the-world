@@ -9,59 +9,73 @@ const { chromium } = require('playwright');
 const args = process.argv.slice(2);
 const option = (name, otherwise) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : otherwise; };
 
+const COUNTRIES_AT_ONCE = 6;
+
+/** Runs in the page: tries every place in these countries. */
+async function check(codes) {
+  const ENOUGH_M = 120;
+  const MOST_VIEWS = 60;   // some pictures are only 3 m apart
+  const AT_ONCE = 24;
+  const { default: places } = await import('./src/data/places.js');
+  const { DROP_RADIUS_M } = await import('./src/config.js');
+  const { createGooglePanoProvider } = await import('./src/maps/googlePano.js');
+  const { haversineM, angleDiff } = await import('./src/core/geo.js');
+  const provider = createGooglePanoProvider(google.maps);
+
+  /** How far the road goes on, keeping as straight as it can. */
+  async function rideOn(pano, heading) {
+    let from = null;
+    let metres = 0;
+    for (let views = 0; views < MOST_VIEWS && metres < ENOUGH_M; views++) {
+      const ways = pano.links.filter((l) => l.id !== from).sort((a, b) => Math.abs(angleDiff(heading, a.heading)) - Math.abs(angleDiff(heading, b.heading)));
+      if (!ways.length) break;
+      const next = await provider.getPano(ways[0].id);
+      if (!next) break;
+      metres += haversineM(pano, next);
+      from = pano.id;
+      heading = ways[0].heading;
+      pano = next;
+    }
+    return metres;
+  }
+  async function problemWith([, lat, lng]) {
+    const pano = await provider.findNear({ lat, lng }, DROP_RADIUS_M);
+    if (!pano) return 'no Street View';
+    if (!pano.links.length) return 'no way on from here';
+    const far = Math.max(...await Promise.all(pano.links.slice(0, 2).map((l) => rideOn(pano, l.heading))));
+    return far < ENOUGH_M ? `road ends after ${Math.round(far)} m` : null;
+  }
+
+  const queue = codes.flatMap((code) => [...places[code].sights, ...places[code].towns].map((place) => ({ code, place })));
+  const total = queue.length;
+  const bad = [];
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    for (let q = queue.shift(); q; q = queue.shift()) {
+      let why;
+      try { why = await problemWith(q.place); } catch (e) { why = `could not check: ${e.message}`; }
+      if (why) bad.push(`${q.code} ${q.place[0]}: ${why}`);
+    }
+  }));
+  return { total, bad: bad.sort() };
+}
+
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage();
   await page.goto(option('url', 'http://localhost:8080/'));
   await page.locator('.start-btn').waitFor({ timeout: 60000 });
-  const { total, bad } = await page.evaluate(async (only) => {
-    const ENOUGH_M = 120;
-    const MOST_VIEWS = 60;   // some pictures are only 3 m apart
-    const AT_ONCE = 24;
-    const { default: places } = await import('./src/data/places.js');
-    const { DROP_RADIUS_M } = await import('./src/config.js');
-    const { createGooglePanoProvider } = await import('./src/maps/googlePano.js');
-    const { haversineM, angleDiff } = await import('./src/core/geo.js');
-    const provider = createGooglePanoProvider(google.maps);
-
-    /** How far the road goes on, keeping as straight as it can. */
-    async function rideOn(pano, heading) {
-      let from = null;
-      let metres = 0;
-      for (let views = 0; views < MOST_VIEWS && metres < ENOUGH_M; views++) {
-        const ways = pano.links.filter((l) => l.id !== from).sort((a, b) => Math.abs(angleDiff(heading, a.heading)) - Math.abs(angleDiff(heading, b.heading)));
-        if (!ways.length) break;
-        const next = await provider.getPano(ways[0].id);
-        if (!next) break;
-        metres += haversineM(pano, next);
-        from = pano.id;
-        heading = ways[0].heading;
-        pano = next;
-      }
-      return metres;
-    }
-    async function check([, lat, lng]) {
-      const pano = await provider.findNear({ lat, lng }, DROP_RADIUS_M);
-      if (!pano) return 'no Street View';
-      if (!pano.links.length) return 'no way on from here';
-      const far = Math.max(...await Promise.all(pano.links.slice(0, 2).map((l) => rideOn(pano, l.heading))));
-      return far < ENOUGH_M ? `road ends after ${Math.round(far)} m` : null;
-    }
-
-    const queue = Object.entries(places).filter(([code]) => !only || only.includes(code))
-      .flatMap(([code, { sights, towns }]) => [...sights, ...towns].map((place) => ({ code, place })));
-    const all = queue.length;
-    const found = [];
-    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-      for (let q = queue.shift(); q; q = queue.shift()) {
-        let why;
-        try { why = await check(q.place); } catch (e) { why = `could not check: ${e.message}`; }
-        if (why) found.push(`${q.code} ${q.place[0]}: ${why}`);
-      }
-    }));
-    return { total: all, bad: found.sort() };
-  }, option('only', '').split(',').filter(Boolean).join(',') || null);
+  const all = await page.evaluate(async () => Object.keys((await import('./src/data/places.js')).default));
+  const only = option('only', '').split(',').filter(Boolean);
+  const codes = only.length ? only : all;
+  let total = 0;
+  let bad = 0;
+  for (let i = 0; i < codes.length; i += COUNTRIES_AT_ONCE) {
+    const done = await page.evaluate(check, codes.slice(i, i + COUNTRIES_AT_ONCE));
+    total += done.total;
+    bad += done.bad.length;
+    for (const line of done.bad) console.log(line);
+    console.error(`${Math.min(codes.length, i + COUNTRIES_AT_ONCE)} of ${codes.length} countries`);
+  }
   await browser.close();
-  console.log(`${total - bad.length} of ${total} places are good.`);
-  for (const line of bad) console.log(line);
+  console.log(`${total - bad} of ${total} places are good.`);
 })().catch((e) => { console.error(e.message); process.exit(1); });

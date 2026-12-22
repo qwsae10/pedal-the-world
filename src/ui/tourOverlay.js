@@ -76,11 +76,11 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
 
       flyText = el('span', {}, state.timeUp ? 'Finish' : 'Fly on ✈');
       flyBtn = el('button', { type: 'button', class: 'btn primary fly-btn', onclick: onFly }, el('i', { class: 'fly-fill', 'aria-hidden': 'true' }), flyText);
-      show('is-reveal', el('div', { class: `postcard ${correct ? 'is-right' : 'is-miss'}` },
+      show('is-reveal', el('div', { class: `postcard ${correct ? 'is-right' : 'is-miss'}${newStamp ? ' has-stamp' : ''}` },
         el('div', { class: 'postcard-map' }, map.el),
         el('div', { class: 'postcard-words' },
           el('p', { class: 'postcard-from' }, correct ? 'Yes! Greetings from' : 'This one was'),
-          el('h2', { class: 'postcard-name', role: 'status' }, name, ' ', el('span', { 'aria-hidden': 'true' }, flagOf(answer.code))),
+          el('h2', { class: 'postcard-name', role: 'status' }, name, !newStamp && el('span', { 'aria-hidden': 'true' }, ` ${flagOf(answer.code)}`)),   // a new stamp shows the flag
           state.place && el('p', { class: 'postcard-place' }, state.place),
           el('p', { class: 'postcard-line' }, line),
           el('p', { class: 'postcard-fact' }, factOf(answer.code))),

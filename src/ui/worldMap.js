@@ -14,14 +14,15 @@ const COLORS = { land: '#3d6480', stamped: '#ffb23e', answer: '#3ddc97', guess: 
 const px = (lng) => ((lng + 180) / 360) * WIDTH;
 const py = (lat) => ((LAT_TOP - lat) / (LAT_TOP - LAT_BOTTOM)) * HEIGHT;
 
-/** The part of the map to show so that all of these points are in it: {k: magnification, x, y: top left}. */
-function viewOf(points) {
+/** The part of the map to show, on a canvas this high, so that all of these points are in it: {k: magnification, x, y: top left}. */
+function viewOf(points, high) {
   const xs = points.map((p) => px(p.lng));
   const ys = points.map((p) => py(p.lat));
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const k = Math.max(1, Math.min(MOST_ZOOM, WIDTH / (right - left + 2 * ZOOM_MARGIN_PX), HEIGHT / (bottom - top + 2 * ZOOM_MARGIN_PX)));
-  const place = (from, to, size) => Math.min(size - size / k, Math.max(0, (from + to) / 2 - size / k / 2));
-  return { k, x: place(left, right, WIDTH), y: place(top, bottom, HEIGHT) };
+  const k = Math.max(1, Math.min(MOST_ZOOM, WIDTH / (right - left + 2 * ZOOM_MARGIN_PX), high / (bottom - top + 2 * ZOOM_MARGIN_PX)));
+  // As near the middle as the map's edges allow; a map smaller than the canvas sits in the middle.
+  const place = (from, to, shown, whole) => (shown >= whole ? (whole - shown) / 2 : Math.min(whole - shown, Math.max(0, (from + to) / 2 - shown / 2)));
+  return { k, x: place(left, right, WIDTH / k, WIDTH), y: place(top, bottom, high / k, HEIGHT) };
 }
 
 /** One country's shape, traced once for the whole visit. */
@@ -100,14 +101,14 @@ export function createWorldMap(countries) {
   const g = canvas.getContext('2d');
   let raf = 0;
 
-  const blank = () => Object.assign(document.createElement('canvas'), { width: WIDTH, height: HEIGHT });
+  const blank = () => Object.assign(document.createElement('canvas'), { width: WIDTH, height: canvas.height });
   const plain = () => { g.setTransform(1, 0, 0, 1, 0, 0); };
   const look = ({ k, x, y }) => { g.setTransform(k, 0, 0, k, -x * k, -y * k); };
   /** Clears the map and draws the land, magnified for `view`. */
   function base(view) {
     cancelAnimationFrame(raf);
     plain();
-    g.clearRect(0, 0, WIDTH, HEIGHT);
+    g.clearRect(0, 0, WIDTH, canvas.height);
     look(view);
     fill(g, countries, countries.allCodes, COLORS.land);
   }
@@ -126,14 +127,17 @@ export function createWorldMap(countries) {
     /**
      * The trip so far, each stop {code, name, at, correct}. The last flight is
      * drawn as she watches if `fly` is set. guess: a wrong answer to show as well.
+     * The map takes the shape of the box it is in, so put it on screen first.
      */
     showTrip(stops, { guess = null, fly = false } = {}) {
+      const { clientWidth: w, clientHeight: h } = canvas;
+      canvas.height = w > 0 ? Math.max(HEIGHT, Math.round((WIDTH * h) / w)) : HEIGHT;
       const last = stops[stops.length - 1];
       const from = stops[stops.length - 2];
       const close = guess || fly;      // an answer: only this hop matters
       const points = (close ? [from, last].filter(Boolean) : stops).map((s) => s.at);
       if (guess) points.push(countries.centreOf(guess.code));
-      const view = points.length ? viewOf(points) : WHOLE;
+      const view = points.length ? viewOf(points, canvas.height) : WHOLE;
       const { k } = view;
       base(view);
       if (guess) fill(g, countries, [guess.code], COLORS.guess);
@@ -151,7 +155,7 @@ export function createWorldMap(countries) {
         const t = Math.min(1, Math.max(0, (now - began) / FLIGHT_MS));
         const eased = t * t * (3 - 2 * t);
         plain();
-        g.clearRect(0, 0, WIDTH, HEIGHT);
+        g.clearRect(0, 0, WIDTH, canvas.height);
         g.drawImage(still, 0, 0);
         look(view);
         flightLine(g, from.at, last.at, k, eased);

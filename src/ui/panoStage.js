@@ -70,6 +70,7 @@ export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = 
     if (s.id === null) return false;
     const waited = now - s.askedAt;
     if (waited >= maxWaitMs) {
+      if (s.okAt !== null) tiles.giveUpIfSilent();
       if (s.tries > triesWithNothing || !tiles.known() || tiles.any(s.id)) return true;
       s.tries++;
       s.askedAt = now;
@@ -88,6 +89,18 @@ export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = 
     if (Math.abs(z - slot.zoom) <= ZOOM_EPS) return;
     slot.zoom = z;
     slot.pano.setZoom(z);
+  }
+
+  /**
+   * Magnifies the picture a slot holds. Stretching what is already drawn costs almost nothing.
+   * Zooming Google's viewer redraws it every frame and fetches a second, finer set of tiles, which
+   * on slow Wi-Fi holds up the next view. The logo and copyright line are not part of the picture,
+   * so they stay put.
+   */
+  function magnify(slot, scale) {
+    if (!slot.picture) slot.picture = slot.layer.querySelector('.widget-scene-canvas');
+    if (slot.picture) slot.picture.style.transform = scale > 1 ? `scale(${scale.toFixed(4)})` : '';
+    else setZoom(slot, baseZoom + Math.log2(scale));   // Google has renamed it: the slow way still works
   }
 
   function measure() {
@@ -143,6 +156,7 @@ export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = 
       s.pano.setPov(pov);
       s.zoom = NaN;
       setZoom(s, baseZoom);
+      if (s.picture) magnify(s, 1);
     },
 
     ready: (i, now) => loaded(slots[i], now, minLoadMs, 1),
@@ -152,7 +166,7 @@ export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = 
 
     /** Magnifies the front picture (1 = the widest view Google draws). */
     setScale(scale) {
-      setZoom(slots[front], baseZoom + Math.log2(scale > 1 ? scale : 1));
+      magnify(slots[front], scale > 1 ? scale : 1);
     },
 
     /** Instant cut to the back slot. */
