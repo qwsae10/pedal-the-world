@@ -9,7 +9,7 @@ import { createSensorPanel } from './sensorPanel.js';
 import { createHowTo } from './howTo.js';
 
 export function createSettingsScreen(ctx, nav) {
-  const { profiles, sound, sensor, music, updater, sync } = ctx;
+  const { profiles, sound, sensor, music, updater } = ctx;
   const body = el('div', { class: 'settings-body' });
   const sensorPanel = createSensorPanel(sensor, () => profiles.settings().units);
   const howTo = createHowTo();
@@ -22,14 +22,6 @@ export function createSettingsScreen(ctx, nav) {
     if (def.key === 'gearM') sensor.setGearing(value);
     if (def.key === 'music') music.setLevel(value);
     render();
-  }
-
-  function logText() {
-    const s = sync.status();
-    const trouble = s.problem ? ` Last try: ${s.problem}.` : '';
-    if (!s.on) return `Kept on this device only.${trouble}`;
-    const sent = s.lastAt ? `Last sent ${new Date(s.lastAt).toLocaleString()}.` : 'Nothing sent yet.';
-    return `Sent to your private GitHub repository. ${sent} ${s.waiting} waiting.${trouble}`;
   }
 
   function render() {
@@ -71,9 +63,6 @@ export function createSettingsScreen(ctx, nav) {
       showMore && section('This app',
         el('p', { class: 'setting-text' }, `Version ${updater.version() || 'unknown'}. New versions arrive by themselves when the main menu is open.`),
         el('div', { class: 'btn-row' }, button('Check for an update now', async () => { if (!(await updater.check({ force: true }))) render(); }))),
-      showMore && section('Ride logs',
-        el('p', { class: 'setting-text' }, logText()),
-        sync.status().on && el('div', { class: 'btn-row' }, button('Send now', async () => { await sync.send(); render(); }))),
       showMore && section('Records',
         el('p', { class: 'setting-text' }, 'Scores, distance, stamps and badges go back to zero. Settings and the rider stay.'),
         el('div', { class: 'btn-row' }, erase)),

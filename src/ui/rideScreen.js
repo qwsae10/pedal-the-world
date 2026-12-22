@@ -149,7 +149,6 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     onStay: () => game.stay(),
     onHome: () => nav.home(),
     onRideAgain: () => nav.ride(rideMinutes),
-    onRate: (fun) => note('rating', { fun }),
     map: createWorldMap(countries),
   });
 
@@ -442,7 +441,6 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     }
     sprintEl.hidden = true;
     toastEl.hidden = true;
-    if (ctx.sync) ctx.sync.send();
     overlay.showResults({ state: st, news, splits: splits.getSplits() });
   }
 

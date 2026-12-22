@@ -135,8 +135,6 @@ async function main() {
   }
   await wait(1);
   await picture('results');
-  await page.locator('.rate-btn').first().click();
-  await picture('rated');
   const log = await page.evaluate(() => {
     const n = JSON.parse(localStorage.getItem('bikeapp.ridelog.v1')).next - 1;
     return Object.keys(localStorage).filter((k) => /^bikeapp\.ridelog\.v1\./.test(k)).map((k) => JSON.parse(localStorage.getItem(k))).find((l) => l.n === n);

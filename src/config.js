@@ -52,10 +52,6 @@ export const DROP_MAX_ATTEMPTS = 12;
 export const SIM_DEFAULT_SPEED_MPS = 5.5;    // about 20 km/h
 export const SIM_MAX_SPEED_MPS = 12;
 
-// Private GitHub repository that ride logs and a records backup are sent to,
-// once this device has been given a key (docs/feedback.md).
-export const LOG_REPO = 'qwsae10/pedal-the-world-rides';
-
 // Presentation
 export const APP_NAME = 'Pedal the World';
 export const UNITS = 'mi';                   // 'km' or 'mi'

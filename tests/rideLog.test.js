@@ -66,7 +66,6 @@ test('ride log: the summary counts waits, answers and how it ended', () => {
   assertEqual([cut.ending, cut.waitMean, cut.waitMost, cut.thinkMean, cut.right, cut.answered, cut.early, cut.stoppedShare],
     ['cut off', 3, 4, 3, 1, 1, 1, 0.5]);
   log.note('end', 30000, { how: 'quit', score: 250 });
-  log.note('rating', 33000, { fun: 'fun' });
   const s = summarizeLog(logs.list()[0]);
-  assertEqual([s.ending, s.seconds, s.score, s.rating], ['quit', 30, 250, 'fun']);
+  assertEqual([s.ending, s.seconds, s.score], ['quit', 30, 250]);
 });

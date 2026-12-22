@@ -41,7 +41,6 @@ export function createApp(root) {
     home: () => {
       show(createHomeScreen(ctx, nav));
       atHome = true;
-      if (ctx.sync) ctx.sync.send();
       // The menu is the one safe place to restart onto a newer version.
       if (ctx.updater) ctx.updater.check();
     },

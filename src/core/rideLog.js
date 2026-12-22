@@ -99,7 +99,6 @@ export function summarizeLog(log) {
   const thinks = answers.map((x) => x.think);
   const reveals = [...of('fly'), ...of('stay')].map((x) => x.after).filter((v) => typeof v === 'number');
   const end = of('end')[0] || null;
-  const rating = of('rating').pop() || null;
   const rode = log.speeds.filter((v) => v > 0.05);
   const lastT = log.events.length ? (end || log.events[log.events.length - 1]).t : 0;
   return {
@@ -122,6 +121,5 @@ export function summarizeLog(log) {
     stoppedShare: log.speeds.length ? 1 - rode.length / log.speeds.length : null,
     ending: end ? end.how : 'cut off',
     score: end ? end.score : null,
-    rating: rating ? rating.fun : null,
   };
 }
