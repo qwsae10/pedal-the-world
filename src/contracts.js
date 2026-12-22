@@ -26,13 +26,14 @@
  * Source of panoramas. The Google implementation lives in src/maps/googlePano.js;
  * tests use an in-memory fake.
  * @typedef {Object} PanoProvider
- * @property {(id: string) => Promise<Pano|null>} getPano
+ * @property {(id: string) => Promise<Pano|null>} getPano   null: there is no such panorama
  * @property {(point: LatLng, radiusM: number) => Promise<Pano|null>} findNear
- *   Nearest official outdoor panorama within radiusM, or null.
+ *   Nearest official outdoor panorama within radiusM, or null if there is none.
+ *   Both reject when the question could not be asked, such as with no internet.
  */
 
 /**
- * Where pedalling speed comes from. Simulated now; the real bike sensor later.
+ * Where pedalling speed comes from: the bike's sensor or the test pedals (src/ui/speed.js).
  * @typedef {Object} SpeedSource
  * @property {() => void} start
  * @property {() => void} stop
@@ -74,6 +75,8 @@
  *                                       or length 1 when there is no real choice
  * @property {string|null} chosenTurnId  option the rider tapped, if any
  * @property {boolean} moved          true when this snapshot is a move to a new pano
+ * @property {boolean} offline        the last request for a panorama failed; it is being tried again
+ * @property {number} sinceNewM       metres travelled since the ride last reached a panorama it had not seen
  */
 
 /**
@@ -163,8 +166,8 @@
  * @property {(n: number) => void} ensure   adds hidden slots until there are n
  * @property {(slot: number) => string|null} idOf   panorama a slot holds or is loading
  * @property {(slot: number, panoId: string, heading: number, nowMs: number) => void} load
- * @property {(slot: number, nowMs: number) => boolean} ready   loaded long enough to be sharp
- * @property {(slot: number, nowMs: number) => boolean} [sharp]   loaded long enough to open a new country on
+ * @property {(slot: number, nowMs: number) => boolean} ready   its picture has arrived
+ * @property {(slot: number, nowMs: number) => boolean} [sharp]   its picture has arrived well enough to open a new country on
  * @property {(scale: number) => void} setScale   magnifies the front picture, >= 1
  * @property {() => void} swap     instant cut to the back slot
  * @property {() => void} kick     a small settle after a cut
@@ -198,6 +201,14 @@
  * @typedef {Object} Drop
  * @property {Pano} pano
  * @property {Country} country
+ * @property {string} place   its name in src/data/places.js, e.g. "Oaxaca"
+ */
+
+/**
+ * A clue about the country (src/core/clues.js).
+ * @typedef {Object} Clue
+ * @property {string} icon
+ * @property {string} text
  */
 
 /**
@@ -211,6 +222,9 @@
  * @property {number} legLengthM        metres pedalled from the start of a leg to its question
  * @property {number} legProgressM      metres pedalled this leg
  * @property {Country[]} choices        choices still on the board, in a fixed order
+ * @property {string[]} struck          codes she has tried and that were wrong; one miss is allowed
+ * @property {Clue[]} clues             clues earned so far on this leg
+ * @property {string} place             name of the place, set with answer; empty before
  * @property {number} pointsNow         what a right answer would score now, streak included
  * @property {Country|null} answer      the country, set only in 'reveal' and 'staying'
  * @property {Country|null} guess       her pick, set with answer
@@ -224,7 +238,7 @@
  * @property {number} bestStreak
  * @property {number} multiplier        streak multiplier the next right answer would get
  * @property {number} pedalledM         metres really pedalled this ride
- * @property {number} elapsedMs         time spent riding (pauses and questions excluded)
+ * @property {number} elapsedMs         time spent pedalling (src/core/rideMeter.js)
  * @property {number|null} rideLengthMs null = no limit
  * @property {number|null} remainingMs  time left on the clock; null = no limit
  * @property {boolean} timeUp           the clock has run out; the leg in hand is the last
@@ -234,8 +248,11 @@
 /**
  * @typedef {Object} LegResult
  * @property {Country} answer
- * @property {Country} guess
- * @property {boolean} correct
+ * @property {Country} guess    her last pick
+ * @property {boolean} correct  true on the second try too
+ * @property {number} tries     1 or 2
+ * @property {string} place
+ * @property {LatLng} at        where the leg began
  * @property {number} points
  * @property {number} choices   how many choices were on the board when she answered
  * @property {number} legM      metres pedalled before she answered
@@ -265,14 +282,6 @@
  * @typedef {Object} KeyValueStore
  * @property {(key: string) => string|null} getItem
  * @property {(key: string, value: string) => void} setItem
- */
-
-/**
- * @typedef {Object} Stats
- * @property {number} highScore
- * @property {number} totalDistanceM
- * @property {number} ridesCompleted
- * @property {string[]} countriesVisited  ISO codes
  */
 
 export {};

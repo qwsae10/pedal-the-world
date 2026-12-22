@@ -4,6 +4,7 @@
 // The document replaces the first version's scattered keys (bikeapp.stats.v1
 // and the single-setting keys); what they held becomes the first profile.
 import { cleanSettings, isValidSetting } from './settings.js';
+import { blankLearning, cleanLearning } from './tutor.js';
 
 export const SAVE_KEY = 'bikeapp.save.v2';
 export const MAX_PROFILES = 6;
@@ -25,6 +26,7 @@ const NAME_MAX = 16;
  *   highScores is keyed by ride length in minutes ("10", "20", "30", "0" for no limit)
  * @property {Object<string, {firstAt: number, count: number}>} passport  see src/core/passport.js
  * @property {Object<string, number>} badges   badge id -> when it was earned
+ * @property {ReturnType<typeof blankLearning>} learning  how hard her questions should be, see src/core/tutor.js
  * @property {RideRecord[]} rides  most recent last, at most RIDES_KEPT
  */
 
@@ -58,6 +60,7 @@ function blankRecords() {
     bests: { highScores: {}, bestStreak: 0, fastestSplitMs: { mi: null, km: null } },
     passport: {},
     badges: {},
+    learning: blankLearning(),
     rides: [],
   };
 }
@@ -113,6 +116,7 @@ function cleanProfile(p, index) {
     },
     passport,
     badges,
+    learning: cleanLearning(o.learning),
     rides: (Array.isArray(o.rides) ? o.rides.map(cleanRide).filter(Boolean) : []).slice(-RIDES_KEPT),
   };
 }
@@ -238,11 +242,13 @@ export function createProfileStore(store) {
     },
 
     /**
-     * Changes the active rider's records. `change` gets a copy of the profile
-     * and returns the new one; identity (id) and settings cannot be changed here.
+     * Changes a rider's records. `change` gets a copy of the profile and returns
+     * the new one; identity (id) and settings cannot be changed here.
+     * @returns {Profile|null} null if there is no such rider any more
      */
-    updateActive(change) {
-      const p = current();
+    update(id, change) {
+      const p = find(id);
+      if (!p) return null;
       const next = change(copy(p));
       const index = doc.profiles.indexOf(p);
       const cleaned = cleanProfile({ ...next, id: p.id, settings: p.settings }, index);
@@ -250,6 +256,7 @@ export function createProfileStore(store) {
       save();
       return copy(cleaned);
     },
+    updateActive(change) { return this.update(current().id, change); },
 
     /** Wipes the active rider's records and keeps their name, picture and settings. */
     resetActive() {

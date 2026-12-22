@@ -17,28 +17,30 @@ export const DEFAULT_RIDE_LENGTH_MIN = 20;
 export const LEG_LENGTH_M = 320;             // pedalled distance to each question: about 0.2 miles
 export const CHOICES_START = 6;              // choices when a leg begins
 export const CHOICES_END = 3;                // choices left at the milestone
-export const OPTION_DIFFICULTY = 'normal';   // how alike the wrong choices are: 'easy' | 'normal' | 'hard'
 export const POINTS_BASE = 100;              // a right answer with CHOICES_END choices on the board
 export const POINTS_PER_EXTRA_CHOICE = 50;   // more for each choice above CHOICES_END still there
 export const STREAK_MULTIPLIERS = [[5, 2], [3, 1.5]];   // [right answers in a row, multiplier], highest first
 export const DISTANCE_POINT_M = 10;          // one point for every this many metres pedalled
 export const SOUND_VOLUME = 0.5;             // sound effects, 0..1
 
-// Music played during rides. Files live in assets/music/. Each entry:
-// { file, title, artist, credit } where credit is the line the licence asks
-// for (shown in Settings), or '' for public-domain (CC0) tracks.
-// Sources and licences are in assets/music/CREDITS.md. With an empty list the
-// Music setting is hidden.
-export const MUSIC_TRACKS = [
-  { file: 'chill-lofi-inspired.ogg', title: 'Chill lofi inspired', artist: 'omfgdude, loop by qubodup', credit: '' },
-  { file: 'carefree.mp3', title: 'Carefree', artist: 'Kevin MacLeod', credit: '"Carefree" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/' },
-  { file: 'bossa-antigua.mp3', title: 'Bossa Antigua', artist: 'Kevin MacLeod', credit: '"Bossa Antigua" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/' },
-  { file: 'funky-house.mp3', title: 'Funky House', artist: 'Of Far Different Nature', credit: '' },
-  { file: 'easy-lemon.mp3', title: 'Easy Lemon', artist: 'Kevin MacLeod', credit: '"Easy Lemon" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/' },
+// Music for rides, written for this game by tools/make_music.py. Each tune is
+// three loops in assets/music/tunes/ that play together: NAME-base, NAME-beat and
+// NAME-tune. key: semitones from C, so the sound effects can match. The earlier tracks are still in assets/music/ (see CREDITS.md there).
+export const TUNES = [
+  { file: 'sunday-road', key: 7, title: 'Sunday Road' },
+  { file: 'island-breeze', key: 0, title: 'Island Breeze' },
+  { file: 'old-town-waltz', key: 5, title: 'Old Town Waltz' },
+  { file: 'coastline', key: -3, title: 'Coastline' },
+  { file: 'market-day', key: 2, title: 'Market Day' },
+  { file: 'evening-glow', key: 5, title: 'Evening Glow' },
 ];
-export const FLY_ON_COUNTDOWN_S = 6;         // after an answer, fly to a new country after this long
-export const FLY_ON_PEDAL_M = 40;            // pedalling fills the countdown too: this far would fill it by itself
+export const FLY_ON_COUNTDOWN_S = 14;        // after an answer, fly to a new country after this long
+export const FLY_ON_PEDAL_M = 110;           // pedalling fills the countdown too: this far would fill it by itself
+export const FLIGHT_MS = 1500;               // the plane crosses the screen for at least this long
+export const CLUE_MS = 11000;                // how long a clue stays up while she rides
+export const LOST_ROAD_M = 260;              // travelled this far without a new view: the road has run out
 export const ARRIVE_LOAD_MS = 900;           // a new country is shown once its picture has had this long to sharpen
+export const ARRIVE_TRIES = 10;             // a new country with no picture at all is asked for this often before landing anyway
 export const VIEW_MAX_WAIT_MS = 6000;         // a view that has not finished loading after this long is shown as it is
 
 // Ride engine
@@ -48,14 +50,9 @@ export const FORWARD_CONE_DEG = 100;         // links within +/- this of travel 
 export const TURN_OPTION_MIN_SEPARATION_DEG = 25;
 
 // Dropper
-export const DROP_SEARCH_RADIUS_M = 50000;
+export const DROP_RADIUS_M = 150;            // src/data/places.js names exact spots, so look close by
 export const DROP_MAX_ATTEMPTS = 12;
-// Most legs start somewhere worth looking at (src/data/places.js), not on a random highway.
-export const DROP_SIGHT_CHANCE = 0.3;        // near a landmark or a famous town
-export const DROP_TOWN_CHANCE = 0.55;        // in some other town; what is left starts anywhere at all
-export const DROP_SIGHT_RADIUS_M = 300;
-export const DROP_TOWN_SPREAD_M = 1200;      // how far from the middle of a town a leg can start
-export const DROP_TOWN_RADIUS_M = 1500;
+export const DROP_SIGHT_CHANCE = 0.6;        // a famous spot; the rest start in an ordinary town
 
 // Simulator
 export const SIM_DEFAULT_SPEED_MPS = 5.5;    // about 20 km/h

@@ -26,7 +26,7 @@ function fakeDropper(codes) {
 
 function newGame(opts = {}) {
   const dropper = fakeDropper(opts.codes || ['FR', 'JP', 'BR', 'KE', 'AU', 'US', 'IN', 'ES']);
-  const game = createTourGame({ dropper, countries, rng: mulberry32(7), rideMinutes: opts.rideMinutes || 0, config: { ...CONFIG, ...opts.config } });
+  const game = createTourGame({ dropper, countries, rng: mulberry32(7), rideMinutes: opts.rideMinutes || 0, config: { ...CONFIG, ...opts.config }, ...opts.deps });
   return { game, dropper };
 }
 
@@ -271,7 +271,7 @@ test('tour: listeners hear every change and never see the answer early', async (
 
 test('tour: the wrong-answer difficulty setting reaches the choices', async () => {
   const continents = async (difficulty) => {
-    const { game } = newGame({ config: { OPTION_DIFFICULTY: difficulty } });
+    const { game } = newGame({ deps: { rules: () => ({ optionDifficulty: difficulty, tries: 1 }) } });
     await game.startLeg();
     return game.getState().choices.filter((c) => c.code !== 'FR').map((c) => c.continent);
   };
@@ -291,4 +291,67 @@ test('tour: bonus points add to the score until the ride is over', async () => {
   game.finish();
   assert(!game.addBonus(150));
   assertEqual(game.getState().score, 160);
+});
+
+test('tour: each post gives a clue, and the question keeps them', async () => {
+  const { game } = newGame({ deps: { cluesFor: (c) => [`one ${c.code}`, `two ${c.code}`] } });
+  await game.startLeg();
+  const at = (m) => { game.update({ pedalledM: m, elapsedMs: m }); return game.getState().clues; };
+  assertEqual(at(99), []);
+  assertEqual(at(100), ['one FR']);
+  assertEqual(at(200), ['one FR', 'two FR']);
+  assertEqual(at(300), ['one FR', 'two FR']);
+  assertEqual(game.getState().phase, 'question');
+});
+
+test('tour: a second try is worth half and does not feed the streak', async () => {
+  const { game } = newGame({ deps: { rules: () => ({ optionDifficulty: 'normal', tries: 2 }) } });
+  await game.startLeg();
+  game.update({ pedalledM: 300, elapsedMs: 60000 });
+  const wrong = game.getState().choices.find((c) => c.code !== 'FR').code;
+  assert(game.submitGuess(wrong));
+  let st = game.getState();
+  assertEqual([st.phase, st.struck, st.answer, st.pointsNow], ['question', [wrong], null, 50]);
+  assert(!game.submitGuess(wrong), 'not the same one again');
+  assert(game.submitGuess('FR'));
+  st = game.getState();
+  assertEqual([st.phase, st.correct, st.lastPoints, st.streak], ['reveal', true, 50, 0]);
+  assertEqual([st.results[0].tries, st.results[0].correct], [2, true]);
+});
+
+test('tour: two wrong tries is a miss', async () => {
+  const { game } = newGame({ deps: { rules: () => ({ optionDifficulty: 'normal', tries: 2 }) } });
+  await game.startLeg();
+  game.update({ pedalledM: 300, elapsedMs: 60000 });
+  for (const c of game.getState().choices.filter((x) => x.code !== 'FR').slice(0, 2)) game.submitGuess(c.code);
+  const st = game.getState();
+  assertEqual([st.phase, st.correct, st.lastPoints, st.answer.code], ['reveal', false, 0, 'FR']);
+});
+
+test('tour: pedalling through the question counts for the ride, not for the next leg', async () => {
+  const { game } = newGame();
+  await game.startLeg();
+  game.update({ pedalledM: 300, elapsedMs: 60000 });
+  game.update({ pedalledM: 380, elapsedMs: 75000 });
+  assertEqual([game.getState().pedalledM, game.getState().distancePoints], [380, 38]);
+  answer(game, 'FR', true);
+  game.flyOn();
+  await game.startLeg();
+  assertEqual(game.getState().legProgressM, 0);
+});
+
+test('tour: when a road runs out she carries on in the same country', async () => {
+  const asked = [];
+  const pano = { id: 'x', lat: 0, lng: 0, links: [] };
+  const dropper = { async drop(o) { asked.push(o); return { pano, country: countries.getCountry('FR'), place: asked.length > 1 ? 'Nice' : 'Paris' }; } };
+  const { game } = newGame({ deps: { dropper } });
+  await game.startLeg();
+  game.update({ pedalledM: 120, elapsedMs: 9000 });
+  await game.moveOn();
+  assertEqual(asked[1], { code: 'FR' });
+  assertEqual(game.getState().legProgressM, 120, 'the leg goes on from where it was');
+  game.guessNow();
+  assertEqual(await game.moveOn(), null, 'not during a question');
+  answer(game, 'FR', true);
+  assertEqual(game.getState().place, 'Nice');
 });

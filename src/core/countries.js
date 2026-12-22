@@ -1,25 +1,25 @@
-// Country lookup, random points and answer options. Pure: the data array is injected.
+// Country lookup, outlines and answer options. Pure: the data array is injected.
 import { pointInGeometry, haversineM } from './geo.js';
 
 /** @typedef {import('../contracts.js').Country} Country */
 /** @typedef {import('../contracts.js').LatLng} LatLng */
 
 /**
- * Countries with substantial official Google Street View coverage, from general
- * knowledge (not verifiable offline; coverage changes over time).
+ * Countries the game visits. Each has places with good Street View roads in
+ * src/data/places.js, tried live in December 2026.
  */
 export const PLAYABLE_CODES = [
   // Europe
   'AL', 'AT', 'BE', 'BG', 'HR', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IS', 'IE',
   'IT', 'LV', 'LT', 'LU', 'MT', 'ME', 'NL', 'MK', 'NO', 'PL', 'PT', 'RO', 'RU', 'RS', 'SK',
-  'SI', 'ES', 'SE', 'CH', 'UA', 'GB',
+  'SI', 'ES', 'SE', 'CH', 'UA', 'GB', 'BA',
   // Americas
-  'US', 'CA', 'MX', 'CR', 'PA', 'BR', 'AR', 'CL', 'CO', 'PE', 'BO', 'EC', 'UY', 'PY',
+  'US', 'CA', 'MX', 'CR', 'PA', 'BR', 'AR', 'CL', 'CO', 'PE', 'BO', 'EC', 'UY', 'PY', 'GT',
   // Asia and Middle East
   'JP', 'KR', 'TW', 'TH', 'ID', 'MY', 'PH', 'IN', 'IL', 'JO', 'AE', 'TR', 'MN', 'KG', 'LK',
-  'BD', 'KH', 'QA', 'BT',
+  'BD', 'KH', 'QA', 'BT', 'VN', 'NP', 'SG', 'CY', 'KZ', 'GE', 'OM', 'LB',
   // Africa
-  'ZA', 'KE', 'GH', 'SN', 'BW', 'NG', 'UG', 'TN', 'MG', 'RW', 'LS', 'SZ',
+  'ZA', 'KE', 'GH', 'SN', 'BW', 'NG', 'UG', 'TN', 'MG', 'RW', 'LS', 'SZ', 'NA',
   // Oceania
   'AU', 'NZ',
 ];
@@ -102,30 +102,6 @@ export function createCountryIndex(data) {
     return e ? e.country : null;
   }
 
-  /** @returns {LatLng} */
-  function randomPointIn(code, rng, maxAttempts = 200) {
-    const e = byCode.get(code);
-    if (!e) throw new Error('Unknown country code: ' + code);
-    let total = 0;
-    for (const p of e.parts) total += p.area;
-    let r = rng() * total;
-    let part = e.parts[e.parts.length - 1];
-    for (const p of e.parts) {
-      if (r < p.area) { part = p; break; }
-      r -= p.area;
-    }
-    const [minX, minY, maxX, maxY] = part.bbox;
-    const s0 = Math.sin(minY * RAD), s1 = Math.sin(maxY * RAD);
-    let pt = null;
-    for (let i = 0; i < maxAttempts; i++) {
-      const lat = Math.asin(s0 + rng() * (s1 - s0)) / RAD;
-      const lng = minX + rng() * (maxX - minX);
-      pt = { lat, lng };
-      if (pointInGeometry(pt, part.geometry)) return pt;
-    }
-    return pt;
-  }
-
   // Filled lazily so startup on a slow tablet skips any all-pairs distance work.
   const nearestCache = new Map();
 
@@ -160,29 +136,32 @@ export function createCountryIndex(data) {
    * @param {number} count
    * @param {() => number} rng
    * @param {string} [difficulty]
+   * @param {(code: string) => boolean} [fits]  keeps wrong choices to these countries while there are enough of them
    * @returns {Country[]}
    */
-  function pickOptions(answer, count, rng, difficulty = 'normal') {
+  function pickOptions(answer, count, rng, difficulty = 'normal', fits = null) {
     const code = typeof answer === 'string' ? answer : answer.code;
     const ans = getCountry(code);
     if (!ans) throw new Error('Unknown country code: ' + code);
-    const pool = playableCodes.filter((c) => c !== code);
     const want = count - 1;
+    const others = playableCodes.filter((c) => c !== code);
+    const fitting = fits ? others.filter(fits) : others;
+    const pool = fitting.length >= want ? fitting : others;
     if (difficulty === 'easy' || difficulty === 'hard') {
       const chosen = new Set();
       if (difficulty === 'easy') {
-        const others = shuffle(pool.filter((c) => byCode.get(c).country.continent !== ans.continent), rng);
+        const abroad = shuffle(pool.filter((c) => byCode.get(c).country.continent !== ans.continent), rng);
         // One per continent first, so a beginner sees choices that look nothing alike.
         const used = new Set();
-        for (const c of others) {
+        for (const c of abroad) {
           const cont = byCode.get(c).country.continent;
           if (chosen.size >= want) break;
           if (!used.has(cont)) { used.add(cont); chosen.add(c); }
         }
-        fill(chosen, others, want, rng);
+        fill(chosen, abroad, want, rng);
       } else {
         // A few spare neighbours so one country does not always get the same wrong answers.
-        fill(chosen, nearestPlayable(code).slice(0, count + 3), want, rng);
+        fill(chosen, nearestPlayable(code).filter((c) => pool.includes(c)).slice(0, count + 3), want, rng);
       }
       // Top up from anywhere when the preferred pool runs short.
       if (chosen.size < want) fill(chosen, pool, want, rng);
@@ -225,7 +204,6 @@ export function createCountryIndex(data) {
     outline,
     centreOf,
     allCodes: entries.map((e) => e.country.code),
-    randomPointIn,
     pickOptions,
     playableCodes,
     isPlayable: (code) => playableSet.has(code),

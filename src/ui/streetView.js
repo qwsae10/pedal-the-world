@@ -5,6 +5,7 @@
 // follows the direction of travel with the camera, and lets the rider look
 // around for a while.
 import * as config from '../config.js';
+import { angleDiff, normalizeDeg } from '../core/geo.js';
 import { createGlide, minZoomForAspect, zoomForScale } from '../core/glide.js';
 
 const EASE_MS = 500;           // roughly how long a turn of the camera takes
@@ -12,13 +13,6 @@ const SETTLE_DEG = 0.25;
 const ZOOM_EPS = 0.002;        // do not touch a panorama for smaller zoom changes
 const POV_EPS = 0.01;          // nor copy a point of view that has not moved
 const BASE_ZOOM_MARGIN = 0.01; // stay just above the floor Google enforces
-
-/** Signed shortest angle from a to b, -180..180. */
-export function shortestDelta(a, b) {
-  return ((((b - a) % 360) + 540) % 360) - 180;
-}
-
-const norm360 = (h) => ((h % 360) + 360) % 360;
 
 /**
  * @param {typeof google.maps} maps
@@ -126,7 +120,7 @@ export function createStreetView(maps, container) {
     if (Math.abs(h - slot.povH) < POV_EPS && Math.abs(p - slot.povP) < POV_EPS) return;
     slot.povH = h;
     slot.povP = p;
-    slot.pano.setPov({ heading: norm360(h), pitch: p });
+    slot.pano.setPov({ heading: normalizeDeg(h), pitch: p });
   }
 
   function step(now) {
@@ -140,7 +134,7 @@ export function createStreetView(maps, container) {
     let havePov = !!pov && typeof pov.heading === 'number' && isFinite(pov.heading);
     let h = havePov ? pov.heading : 0;
     let p = havePov ? pov.pitch || 0 : 0;
-    const look = havePov ? shortestDelta(targetHeading, h) : 0;
+    const look = havePov ? angleDiff(targetHeading, h) : 0;
 
     // 2. Ask the planner what this frame shows.
     input.lookOffsetDeg = look;
@@ -158,7 +152,7 @@ export function createStreetView(maps, container) {
         const already = s.pano.getPano() === ld.panoId && s.pano.getStatus() === 'OK';
         s.pano.setPano(ld.panoId);
         s.id = ld.panoId;
-        const lh = norm360((typeof ld.heading === 'number' ? ld.heading : targetHeading) + look);
+        const lh = normalizeDeg((typeof ld.heading === 'number' ? ld.heading : targetHeading) + look);
         s.pano.setPov({ heading: lh, pitch: p });
         s.povH = lh;
         s.povP = p;
@@ -203,7 +197,7 @@ export function createStreetView(maps, container) {
       h = targetHeading;
       p = 0;
       havePov = true;
-      front.pano.setPov({ heading: norm360(h), pitch: 0 });
+      front.pano.setPov({ heading: normalizeDeg(h), pitch: 0 });
       lastTouchAt = -Infinity;
     }
 
@@ -227,7 +221,7 @@ export function createStreetView(maps, container) {
 
     // 6. Camera: follow the direction of travel unless the rider is looking around.
     if (havePov && !lookingAround(now)) {
-      const delta = shortestDelta(h, targetHeading);
+      const delta = angleDiff(h, targetHeading);
       if (Math.abs(delta) > SETTLE_DEG || Math.abs(p) > SETTLE_DEG) {
         if (isReduced) {
           h = targetHeading;
@@ -238,7 +232,7 @@ export function createStreetView(maps, container) {
           h = Math.abs(delta) <= SETTLE_DEG ? targetHeading : h + delta * k;
           p *= 1 - k;
         }
-        front.pano.setPov({ heading: norm360(h), pitch: p });
+        front.pano.setPov({ heading: normalizeDeg(h), pitch: p });
       }
     }
     // Both pictures stay aligned through a fade, even while the camera turns or the rider drags.

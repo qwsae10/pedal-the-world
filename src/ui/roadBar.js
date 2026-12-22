@@ -1,7 +1,7 @@
-// The little road along the bottom, for the styles that count down to a next
-// view: a rider pedals from left to right towards a flag. The road markings
-// scroll with real pedalling, so something always moves in time with her legs
-// while the picture holds still.
+// The little road along the bottom: a rider pedals from left to right towards
+// a flag, past posts that each hold a clue. The road markings scroll with real
+// pedalling, so something always moves in time with her legs while the picture
+// holds still.
 import { el } from './dom.js';
 
 const DASH_PERIOD_PX = 60;   // must match the repeat in styles.css
@@ -13,11 +13,11 @@ export function createRoadBar() {
   const rider = el('span', { class: 'roadbar-rider', 'aria-hidden': 'true' }, el('span', {}, '🚴'));
   const track = el('div', { class: 'roadbar-track' }, rider);
   const flag = el('span', { class: 'roadbar-flag', 'aria-hidden': 'true' }, '🏁');
-  const marksEl = el('div', { class: 'roadbar-marks', 'aria-hidden': 'true' });
-  let marks = [];              // [{at, el}] points along the road worth marking
+  const postsEl = el('div', { class: 'roadbar-posts', 'aria-hidden': 'true' });
+  let posts = [];              // [{at, el}] where the clues are, 0..1 along the road
   const root = el('div', {
     class: 'roadbar', role: 'progressbar', 'aria-label': 'Progress to the next view', 'aria-valuemin': 0, 'aria-valuemax': 100,
-  }, fill, dashes, marksEl, track, flag);
+  }, el('div', { class: 'roadbar-road' }, fill, dashes), postsEl, track, flag);
 
   let lastFrac = -1;
   let lastMoving = null;
@@ -37,7 +37,7 @@ export function createRoadBar() {
         lastFrac = f;
         fill.style.transform = `scaleX(${f.toFixed(4)})`;
         track.style.transform = `translateX(${(f * 100).toFixed(2)}%)`;
-        for (const m of marks) m.el.classList.toggle('is-passed', f >= m.at);
+        for (const p of posts) p.el.classList.toggle('is-passed', f >= p.at);
         const percent = Math.round(f * 100);
         if (percent !== lastPercent) { lastPercent = percent; root.setAttribute('aria-valuenow', String(percent)); }
       }
@@ -45,15 +45,10 @@ export function createRoadBar() {
       const shift = Math.round(((pedalledM * PX_PER_M) % DASH_PERIOD_PX) * 2) / 2;
       if (shift !== lastShift) { lastShift = shift; dashes.style.transform = `translateX(${-shift}px)`; }
     },
-    /** Small posts along the road at these fractions (0..1), e.g. where a wrong choice drops away. */
-    setMarks(fracs) {
-      marksEl.replaceChildren();
-      marks = fracs.map((at) => {
-        const m = el('span', { class: 'roadbar-mark' });
-        m.style.left = `${(at * 100).toFixed(2)}%`;
-        marksEl.append(m);
-        return { at, el: m };
-      });
+    /** A clue waits at each of these points along the road (0..1). */
+    setPosts(fracs) {
+      posts = fracs.map((at) => ({ at, el: el('span', { class: 'roadbar-post', style: `left: ${(at * 100).toFixed(2)}%` }, '💡') }));
+      postsEl.replaceChildren(...posts.map((p) => p.el));
       lastFrac = -1;
     },
     /** The rider reached the flag. */

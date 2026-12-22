@@ -20,7 +20,8 @@ say whether the questions are too hard or the game is fun.
 
 Every ride, pretend or real, keeps a log on the device it was ridden on
 (`src/core/rideLog.js`): each country and how long it took to load, each
-question, answer and how long it took, pauses, turns, "Stay here", speed every
+question, answer, miss and how long it took, roads that ran out, the sensor
+coming and going, pauses, turns, "Stay here", speed every
 five seconds, and how the ride ended. The last 30 rides are kept. Nothing is
 sent anywhere.
 

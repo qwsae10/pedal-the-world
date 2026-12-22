@@ -47,10 +47,10 @@ const look = () => {
   const shown = (q) => [...document.querySelectorAll(q)].find((e) => e.offsetParent !== null || e.getClientRects().length > 0);
   const text = (q) => { const e = shown(q); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; };
   let screen = 'riding';
-  if (shown('.big-score')) screen = 'results';
+  if (shown('.results')) screen = 'results';
   else if (shown('.option:not([disabled])')) screen = 'question';
-  else if (shown('.reveal-foot')) screen = 'reveal';
-  else if (shown('.busy-text')) screen = 'finding';
+  else if (shown('.postcard')) screen = 'reveal';
+  else if (shown('.flight:not(.is-landing)')) screen = 'finding';
   else if (shown('.overlay-panel')) screen = 'message';
   const staying = text('.action-title').startsWith('Fly on');
   return { screen: screen === 'riding' && staying ? 'staying' : screen, turns: document.querySelectorAll('.turn').length, speed: Number(text('.hud-main .hud-value')) || 0 };
@@ -122,9 +122,9 @@ async function main() {
       await picture('question');
       await wait(between(who.think));
       const choices = page.locator('.option:not([disabled])');
-      await choices.nth(Math.floor(Math.random() * await choices.count())).click();
+      await choices.nth(Math.floor(Math.random() * await choices.count())).click();   // after a miss the question stays, and she tries again
     } else if (now.screen === 'reveal' && changed) {
-      await wait(0.6);
+      await wait(1.2);   // the stamp has landed
       await picture('answer');
       if (Math.random() < who.stay) await page.getByRole('button', { name: 'Stay here' }).click({ timeout: 800 }).catch(() => {});
     } else if (now.screen === 'message' && Date.now() - since > 1000) {
@@ -142,7 +142,7 @@ async function main() {
   await page.getByRole('button', { name: 'Home' }).click();
   await wait(1);
   await picture('menu-after');
-  for (const [name, selector] of [['passport', '.feature-card >> nth=0'], ['records', '.feature-card >> nth=1']]) {
+  for (const [name, selector] of [['passport', '.world-card'], ['records', '.records-card']]) {
     await page.locator(selector).click();
     await wait(0.5);
     await picture(name);

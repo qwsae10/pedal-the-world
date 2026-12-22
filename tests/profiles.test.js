@@ -1,6 +1,6 @@
 import { test, assert, assertEqual, assertClose } from './harness.js';
 import { createProfileStore, SAVE_KEY, MAX_PROFILES, RIDES_KEPT, AVATARS } from '../src/core/profiles.js';
-import { SETTINGS, defaultSettings, cleanSettings, isValidSetting, tourConfig } from '../src/core/settings.js';
+import { SETTINGS, defaultSettings, cleanSettings, isValidSetting } from '../src/core/settings.js';
 
 function memStore(initial = {}) {
   const m = new Map(Object.entries(initial));
@@ -30,12 +30,11 @@ test('settings: distances and speeds are labelled in the rider\'s units', () => 
 });
 
 test('settings: cleaning keeps good values, replaces bad ones and drops unknown keys', () => {
-  const s = cleanSettings({ units: 'km', rideStyle: 'glide', legLengthM: 123, choicesEnd: 4, choicesStart: 3, nonsense: 1 });
+  const s = cleanSettings({ units: 'km', rideStyle: 'glide', legLengthM: 123, questions: 'medium', nonsense: 1 });
   assertEqual(s.units, 'km');
   assertEqual(s.rideStyle, 'glide');
   assertEqual(s.legLengthM, defaultSettings().legLengthM, 'not one of the choices');
-  assertEqual(s.choicesEnd, 4);
-  assertEqual(s.choicesStart, 4, 'cannot start with fewer choices than it ends with');
+  assertEqual(s.questions, 'medium');
   assert(!('nonsense' in s));
   assertEqual(cleanSettings(null), defaultSettings());
 });
@@ -53,9 +52,12 @@ test('settings: pedal gearing is labelled by the speed it gives', () => {
   assertEqual(defaultSettings().gearM, 5.5);
 });
 
-test('settings: the game rules come out in the shape the tour game takes', () => {
-  assertEqual(tourConfig({ ...defaultSettings(), legLengthM: 480, choicesStart: 4, choicesEnd: 2, optionDifficulty: 'easy' }),
-    { LEG_LENGTH_M: 480, CHOICES_START: 4, CHOICES_END: 2, OPTION_DIFFICULTY: 'easy' });
+test('settings: a save from before "Questions" keeps how hard she had made them', () => {
+  const old = { choicesStart: 5, choicesEnd: 2 };
+  assertEqual(cleanSettings({ ...old, optionDifficulty: 'hard' }).questions, 'hard');
+  assertEqual(cleanSettings({ ...old, optionDifficulty: 'easy' }).questions, 'easy');
+  assertEqual(cleanSettings({ ...old, optionDifficulty: 'normal' }).questions, 'auto');
+  assertEqual(cleanSettings({ optionDifficulty: 'hard', questions: 'easy' }).questions, 'easy');
 });
 
 test('profiles: a first run makes one rider with default settings', () => {
@@ -125,9 +127,6 @@ test('profiles: settings belong to each rider', () => {
   assert(!ps.setSetting('nonsense', 1));
   ps.add({ name: 'Mum' }, 1);
   assertEqual(ps.settings().units, 'mi', 'a new rider starts from the defaults');
-  assert(ps.setSetting('choicesEnd', 4));
-  assert(ps.setSetting('choicesStart', 3));
-  assertEqual(ps.settings().choicesStart, 4, 'kept consistent');
   ps.setActive('p1');
   assertEqual(ps.settings().units, 'km');
 });

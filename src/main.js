@@ -4,7 +4,9 @@ import { loadGoogleMaps, createGooglePanoProvider } from './maps/googlePano.js';
 import { createCountryIndex } from './core/countries.js';
 import { createProfileStore } from './core/profiles.js';
 import places from './data/places.js';
+import facts from './data/facts.js';
 import { createRideLogStore } from './core/rideLog.js';
+import { createRideKeeper } from './core/rideKeeper.js';
 import { createApp, createLoadingScreen } from './ui/app.js';
 import { createSound } from './ui/sound.js';
 import { createBikeSensor } from './ui/bikeSensor.js';
@@ -41,16 +43,20 @@ async function boot() {
     const [maps, countries] = await Promise.all([loadGoogleMaps(config.GOOGLE_MAPS_API_KEY), loadCountries()]);
     const store = makeStore();
     const profiles = createProfileStore(store);
+    const keeper = createRideKeeper({ store, profiles, countries });
+    keeper.recover();   // a ride that ended with the bike being switched off
     app.ready({
       maps,
       countries,
       places,
+      facts,
       provider: createGooglePanoProvider(maps),
       profiles,
+      keeper,
       rideLogs: createRideLogStore(store),
       sound: createSound({ volume: config.SOUND_VOLUME, muted: !profiles.settings().sound }),
       sensor: createBikeSensor({ metresPerCrankRev: profiles.settings().gearM }),
-      music: createMusic({ tracks: config.MUSIC_TRACKS, level: profiles.settings().music }),
+      music: createMusic({ tunes: config.TUNES, level: profiles.settings().music }),
       updater,
       config,
     });

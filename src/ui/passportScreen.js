@@ -2,16 +2,16 @@
 import { el, button } from './dom.js';
 import { icon } from './icons.js';
 import { passportSummary, BADGES, continentBadges } from '../core/passport.js';
-import { flagOf } from './tourOverlay.js';
+import { flagOf } from './flags.js';
 
 export function createPassportScreen(ctx, nav) {
   const { profiles, countries } = ctx;
   const p = profiles.active();
   const sum = passportSummary(p.passport, countries);
 
-  const continents = sum.continents.map((c) => el('section', { class: 'panel setting-group' },
+  const continents = [...sum.continents].sort((a, b) => b.collected - a.collected).map((c) => el('section', { class: 'panel setting-group passport-page' },
     el('h2', { class: 'setting-group-title' }, `${c.continent} · ${c.collected} of ${c.total}`),
-    el('div', { class: 'stamp-grid' }, c.countries.map((k, i) => el('div', {
+    el('div', { class: 'stamp-grid' }, [...c.countries].sort((a, b) => b.stamped - a.stamped).map((k, i) => el('div', {
       class: `stamp ${k.stamped ? 'is-stamped' : ''}`.trim(),
       style: k.stamped ? `--tilt: ${((i * 37) % 9) - 4}deg` : '',
       'aria-label': k.stamped ? `${k.name}, stamped${k.count > 1 ? ` ${k.count} times` : ''}` : `${k.name}, not yet`,

@@ -12,10 +12,12 @@ const seen = new Map();
 /** How many tiles the last few finished panoramas had. */
 const finished = [];
 let watching = false;
+let reports = false;   // this browser tells us about images as they arrive
 
 function start() {
   if (watching || typeof PerformanceObserver !== 'function') return;
   watching = true;
+  reports = (PerformanceObserver.supportedEntryTypes || []).includes('resource');
   try {
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
@@ -31,7 +33,7 @@ function start() {
         if (seen.size > KEEP) seen.delete(seen.keys().next().value);
       }
     }).observe({ type: 'resource' });
-  } catch (e) { /* not supported: known() stays false */ }
+  } catch (e) { reports = false; }
 }
 
 /** The middle of the recent counts, which vary a little from view to view. */
@@ -40,8 +42,8 @@ const usual = () => finished.slice().sort((a, b) => a - b)[finished.length >> 1]
 export function createTileWatch() {
   start();
   return {
-    /** False until a tile has been seen, so a browser that reports none falls back to timing. */
-    known: () => seen.size > 0,
+    /** False where the browser does not report images, so timing has to do. */
+    known: () => reports,
     /** True once any of this panorama's sharp tiles have arrived. */
     any: (id) => seen.has(id),
     /** True once this panorama's tiles have arrived and stopped arriving. */

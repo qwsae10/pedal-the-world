@@ -33,36 +33,6 @@ test('countryAt returns plain Country objects with names', () => {
   assertEqual(idx.getCountry('CZ').name, 'Czechia');
 });
 
-test('randomPointIn: points fall in the requested country', () => {
-  const rng = mulberry32(42);
-  for (const code of ['US', 'RU', 'FR', 'ID', 'NZ', 'CA', 'BR', 'AU', 'JP', 'NO', 'GB', 'CL']) {
-    let hits = 0;
-    const n = 40;
-    for (let i = 0; i < n; i++) {
-      const p = idx.randomPointIn(code, rng);
-      const c = idx.countryAt(p);
-      if (c && c.code === code) hits++;
-    }
-    assert(hits >= n - 2, `${code}: only ${hits}/${n} inside`);
-  }
-});
-
-test('randomPointIn: deterministic for a seed', () => {
-  const a = idx.randomPointIn('US', mulberry32(7));
-  const b = idx.randomPointIn('US', mulberry32(7));
-  assertEqual(a, b);
-});
-
-test('randomPointIn: multi-polygon countries hit more than the main landmass', () => {
-  const rng = mulberry32(5);
-  let lngMin = 999, lngMax = -999;
-  for (let i = 0; i < 300; i++) {
-    const p = idx.randomPointIn('RU', rng);
-    lngMin = Math.min(lngMin, p.lng); lngMax = Math.max(lngMax, p.lng);
-  }
-  assert(lngMin < 30 && lngMax > 130, `RU span ${lngMin}..${lngMax}`);
-});
-
 test('pickOptions: invariants', () => {
   const rng = mulberry32(1);
   for (let i = 0; i < 200; i++) {
@@ -92,7 +62,7 @@ test('every PLAYABLE_CODE exists in the data, no duplicates', () => {
   for (const c of PLAYABLE_CODES) assert(codes.has(c), c + ' missing from data');
   assertEqual(new Set(PLAYABLE_CODES).size, PLAYABLE_CODES.length);
   assertEqual(idx.playableCodes.length, PLAYABLE_CODES.length);
-  assert(PLAYABLE_CODES.length >= 70 && PLAYABLE_CODES.length <= 90, 'count ' + PLAYABLE_CODES.length);
+  assert(PLAYABLE_CODES.length >= 70 && PLAYABLE_CODES.length <= 120, 'count ' + PLAYABLE_CODES.length);
 });
 
 test('data: unique codes and sane bboxes', () => {
@@ -260,4 +230,14 @@ test('countries: small pools fall back gracefully at every difficulty', () => {
   for (let s = 0; s < 10; s++) {
     assertEqual(codesOf(small.pickOptions('FR', 2, mulberry32(s), 'easy')).sort(), ['FR', 'JP']);
   }
+});
+
+test('pickOptions: wrong choices can be kept to countries she knows', () => {
+  const known = new Set(['JP', 'BR', 'PE', 'US', 'AU', 'IN', 'ZA']);
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    const codes = idx.pickOptions('FR', 6, mulberry32(3), difficulty, (c) => known.has(c)).map((c) => c.code);
+    assert(codes.every((c) => c === 'FR' || known.has(c)), `${difficulty}: ${codes}`);
+    assertEqual(new Set(codes).size, 6);
+  }
+  assertEqual(idx.pickOptions('FR', 6, mulberry32(3), 'normal', () => false).length, 6, 'never short of choices');
 });

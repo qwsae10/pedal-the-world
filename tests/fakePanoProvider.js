@@ -39,6 +39,7 @@ export function createFakeProvider(panos, { failIds = [], rejectIds = [] } = {})
   const calls = [];
   return {
     calls,
+    reject,
     async getPano(id) {
       calls.push(id);
       if (reject.has(id)) throw new Error('getPano rejected: ' + id);

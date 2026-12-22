@@ -1,156 +1,137 @@
-// Full-screen layer for World Tour's question, its answer and the ride summary.
+// What comes up over the road on World Tour: the question, the postcard with
+// the answer, and the end of the ride. One thing to do at a time.
 import { el, button, clear, append } from './dom.js';
-import { formatDistance, formatDuration, distanceUnitLabel } from './format.js';
+import { flagOf } from './flags.js';
+import { formatDistance, formatDuration, distanceWord, formatWhole, count } from './format.js';
+import { haversineM } from '../core/geo.js';
 import { confetti } from './confetti.js';
 
-/** "FR" -> the French flag emoji. */
-export function flagOf(code) {
-  if (!/^[A-Z]{2}$/.test(code || '')) return '';
-  return String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
-}
-export const points = (n) => Math.round(n).toLocaleString('en-US');
+const unitName = (units, n) => (units === 'mi' ? (n === '1' ? 'mile' : 'miles') : 'km');
 
 /**
  * @param {Object} o
  * @param {string} o.units
  * @param {(code: string) => void} o.onPick
- * @param {() => void} o.onFly        fly on to a new country (or to the results when time is up)
+ * @param {() => void} o.onFly        on to a new country (or to the results when time is up)
  * @param {() => void} o.onStay       keep riding this road
  * @param {() => void} o.onHome
  * @param {() => void} o.onRideAgain
- * @param {{el: HTMLElement, show: (answer: object, guess: object) => void}} [o.map]  world map for the answer
+ * @param {ReturnType<import('./worldMap.js').createWorldMap>} o.map
+ * @param {(code: string) => {lat: number, lng: number}} o.centreOf
+ * @param {(code: string) => string} o.factOf
  */
-export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRideAgain, map = null }) {
-  const panel = el('div', { class: 'panel guess-panel' });
-  const root = el('div', { class: 'overlay overlay-dim', hidden: true }, panel);
+export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRideAgain, map, centreOf, factOf }) {
+  const root = el('div', { class: 'overlay tour', hidden: true });
   let flyBtn = null;
-  let flyLabel = '';
+  let flyText = null;
 
-  /** @param {import('../contracts.js').TourState} state */
-  function choiceGrid(state, revealed) {
-    const grid = el('div', { class: `options options-${state.choices.length}`, role: 'group', 'aria-label': 'Answers' });
-    for (const c of state.choices) {
-      let mark = '';
-      let cls = 'option';
-      let suffix = '';
-      if (revealed) {
-        if (c.code === state.answer.code) { cls += ' is-correct'; mark = '✓ '; suffix = ' (correct)'; }
-        else if (state.guess && c.code === state.guess.code) { cls += ' is-wrong'; mark = '✗ '; suffix = ' (your answer, not correct)'; }
-        else cls += ' is-other';
-      }
-      grid.append(el('button', {
-        type: 'button', class: `btn ${cls}`, disabled: revealed,
-        'aria-label': revealed ? `${c.name}${suffix}` : c.name,
-        onclick: revealed ? null : () => onPick(c.code),
-      }, el('span', { class: 'option-flag', 'aria-hidden': 'true' }, flagOf(c.code)), mark + c.name));
-    }
-    return grid;
+  function show(kind, ...children) {
+    clear(root);
+    root.className = `overlay tour ${kind}`;
+    append(root, children);
+    root.hidden = false;
   }
+  const tripOf = (state) => state.results.map((r) => ({ code: r.answer.code, name: r.answer.name, at: r.at, correct: r.correct }));
 
   return {
     root,
     hide() { root.hidden = true; flyBtn = null; },
 
-    /** @param {import('../contracts.js').TourState} state */
-    showQuestion(state) {
-      clear(panel);
-      panel.classList.remove('is-right', 'is-miss', 'is-results');
-      append(panel, [
-        el('h2', { class: 'guess-title' }, 'Which country is this?'),
-        el('p', { class: 'guess-sub' }, `${state.choices.length} choices · ${points(state.pointsNow)} points`),
-        choiceGrid(state, false),
-      ]);
-      root.hidden = false;
+    /** The road stays in view above the choices, to look at while she thinks. */
+    showQuestion(/** @type {import('../contracts.js').TourState} */ state) {
+      const again = state.struck.length > 0;
+      const choices = state.choices.map((c) => {
+        const out = state.struck.includes(c.code);
+        return el('button', {
+          type: 'button', class: `btn option${out ? ' is-out' : ''}`, disabled: out,
+          'aria-label': out ? `${c.name}, not this one` : c.name, onclick: () => onPick(c.code),
+        }, el('span', { class: 'option-flag', 'aria-hidden': 'true' }, flagOf(c.code)), el('span', { class: 'option-name' }, c.name));
+      });
+      show('is-question', el('div', { class: `panel question${again ? ' is-again' : ''}` },
+        el('div', { class: 'question-head' },
+          el('h2', { role: 'status' }, again ? 'Not quite. Have another go!' : 'Where in the world are you?'),
+          el('span', { class: 'question-points' }, `${formatWhole(state.pointsNow)} points`)),
+        state.clues.length > 0 && el('ul', { class: 'question-clues' },
+          state.clues.map((c) => el('li', {}, el('span', { 'aria-hidden': 'true' }, `${c.icon} `), c.text))),
+        el('div', { class: `options options-${state.choices.length}`, role: 'group', 'aria-label': 'Countries' }, choices)));
     },
 
     /**
      * @param {import('../contracts.js').TourState} state
-     * @param {{newStamp?: boolean}} [extra]  newStamp: her first right answer for this country
+     * @param {{newStamp?: boolean, remembered?: boolean}} [extra]
+     *   newStamp: her first right answer for this country. remembered: she missed it last time.
      */
-    showReveal(state, { newStamp = false } = {}) {
-      flyLabel = state.timeUp ? 'See results' : 'Fly on ✈';
-      flyBtn = button(flyLabel, onFly, { cls: 'primary fly-btn' });
-      let streak = '';
-      if (state.streak >= 2) {
-        streak = `🔥 ${state.streak} in a row`;
-        if (state.multiplier > 1) streak += ` · next answer ×${state.multiplier}`;
-      }
-      if (map) map.show(state.answer, state.guess);
+    showReveal(state, { newStamp = false, remembered = false } = {}) {
+      const { answer, guess, correct } = state;
+      const name = answer.name;
+      let line;
+      if (!correct) {
+        const km = haversineM(centreOf(guess.code), centreOf(answer.code)) / 1000;
+        const far = formatWhole(Math.round((units === 'mi' ? km / 1.609344 : km) / 10) * 10);
+        line = `You said ${guess.name}, ${far} ${unitName(units, far)} away.`;
+      } else if (remembered) line = 'You missed this one before. Not today!';
+      else if (state.results[state.results.length - 1].tries > 1) line = 'Got it on the second go.';
+      else if (state.streak >= 3) line = `${state.streak} in a row! Points now count ×${state.multiplier}.`;
+      else line = 'Well spotted!';
+
+      flyText = el('span', {}, state.timeUp ? 'Finish' : 'Fly on ✈');
+      flyBtn = el('button', { type: 'button', class: 'btn primary fly-btn', onclick: onFly }, el('i', { class: 'fly-fill', 'aria-hidden': 'true' }), flyText);
+      show('is-reveal', el('div', { class: `postcard ${correct ? 'is-right' : 'is-miss'}` },
+        el('div', { class: 'postcard-map' }, map.el),
+        el('div', { class: 'postcard-words' },
+          el('p', { class: 'postcard-from' }, correct ? 'Yes! Greetings from' : 'This one was'),
+          el('h2', { class: 'postcard-name', role: 'status' }, name, ' ', el('span', { 'aria-hidden': 'true' }, flagOf(answer.code))),
+          state.place && el('p', { class: 'postcard-place' }, state.place),
+          el('p', { class: 'postcard-line' }, line),
+          el('p', { class: 'postcard-fact' }, factOf(answer.code))),
+        el('div', { class: 'postcard-corner' },
+          correct ? el('div', { class: 'postcard-points' }, `+${formatWhole(state.lastPoints)}`) : null,
+          newStamp ? el('div', { class: 'postcard-stamp' }, el('span', {}, flagOf(answer.code)), 'New stamp') : null)),
+      el('div', { class: 'reveal-btns' }, !state.timeUp && button('Stay here', onStay), flyBtn));
+      map.showTrip(tripOf(state), { guess: correct ? null : guess, fly: true });
       if (newStamp) confetti(root, { pieces: 40 });
-      clear(panel);
-      panel.classList.remove('is-right', 'is-miss');
-      void panel.offsetWidth;   // restart the animation
-      panel.classList.add(state.correct ? 'is-right' : 'is-miss');
-      append(panel, [
-        el('div', { class: 'reveal-head' },
-          el('div', { class: 'reveal-words' },
-            el('h2', { class: `guess-title ${state.correct ? 'is-correct' : 'is-wrong'}`, role: 'status' },
-              state.correct ? `✓ Correct! +${points(state.lastPoints)}` : '✗ Not this time'),
-            el('p', { class: 'reveal-line' }, `${flagOf(state.answer.code)} It was ${state.answer.name}`),
-            newStamp && el('p', { class: 'reveal-stamp' }, '📮 New passport stamp!'),
-            streak && el('p', { class: 'reveal-streak' }, streak)),
-          map && map.el),
-        choiceGrid(state, true),
-        el('div', { class: 'reveal-foot' },
-          el('span', { class: 'score-line' }, `Score ${points(state.score)}`),
-          el('div', { class: 'reveal-btns' }, !state.timeUp && button('Stay here', onStay), flyBtn)),
-        el('p', { class: 'muted-line' }, state.timeUp ? "Time's up. That was the last one." : 'Keep pedalling to fly sooner'),
-      ]);
-      root.hidden = false;
       flyBtn.focus({ preventScroll: true });
     },
 
-    /** Seconds until she flies on by herself, and how full the button is (0..1). */
-    setCountdown(seconds, frac = 0) {
-      if (!flyBtn) return;
-      const text = seconds > 0 ? `${flyLabel} · ${seconds}` : flyLabel;
-      if (flyBtn.textContent !== text) flyBtn.textContent = text;
-      flyBtn.style.setProperty('--fill', `${(frac * 100).toFixed(1)}%`);
+    /** How full the button is (0..1): she flies on by herself when it is. */
+    setCountdown(frac) {
+      if (flyBtn) flyBtn.firstChild.style.transform = `scaleX(${frac.toFixed(3)})`;
     },
 
     /**
-     * @param {{state: import('../contracts.js').TourState, news: import('../core/rideRecord.js').RideNews|null}} r
-     *   news: what the ride added to her records; null if it was too short to keep
+     * @param {Object} r
+     * @param {import('../contracts.js').TourState} r.state
+     * @param {import('../core/rideRecord.js').RideNews|null} r.news  null if the ride was too short to keep
+     * @param {string} r.goal   the next thing to ride for
      */
-    showResults({ state, news, splits = [] }) {
+    showResults({ state, news, goal }) {
+      const seen = state.results.length;
       const right = state.results.filter((r) => r.correct).length;
-      const rows = state.results.map((r) => el('li', { class: `result-row ${r.correct ? 'is-correct' : 'is-wrong'}` },
-        el('span', { class: 'result-mark', 'aria-hidden': 'true' }, r.correct ? '✓' : '✗'),
-        el('span', { class: 'result-name' }, `${flagOf(r.answer.code)} ${r.answer.name}`),
-        el('span', { class: 'result-note' }, r.correct ? `+${points(r.points)}` : `you said ${r.guess.name}`),
-      ));
-      // Everything this ride did for the first time, each on its own line.
       const firsts = [];
       if (news) {
-        if (news.isNewHighScore) firsts.push('★ New high score!');
+        if (news.isNewHighScore) firsts.push('★ Your best score yet!');
+        if (news.newStamps.length) firsts.push(`${count(news.newStamps.length, 'new stamp')} in your passport`);
         if (news.bestSplit) firsts.push(`⏱ Fastest ${units === 'mi' ? 'mile' : 'kilometre'} yet: ${formatDuration(news.bestSplit.ms)}`);
-        if (news.newStamps.length) {
-          firsts.push(`New in your passport: ${news.newStamps.map((c) => `${flagOf(c.code)} ${c.name}`).join(', ')}`);
-        }
         for (const b of news.newBadges) firsts.push(`🏅 ${b.name}`);
       }
+      const stat = (value, label) => el('div', { class: 'stat' }, el('span', { class: 'stat-value' }, value), el('span', { class: 'stat-label' }, label));
       const again = button('Ride again', onRideAgain, { cls: 'primary' });
-      if (news && (news.isNewHighScore || news.newBadges.length || news.bestSplit)) confetti(root, { pieces: 90 });
-      clear(panel);
-      panel.classList.remove('is-right', 'is-miss');
-      panel.classList.add('is-results');
-      append(panel, [
-        el('h2', { class: 'guess-title' }, 'Ride complete'),
-        el('p', { class: 'big-score' }, el('span', { class: 'num' }, points(state.score)), ' points'),
+      show('is-results', el('div', { class: 'panel results' },
+        el('h2', {}, !news ? 'That was a quick one' : seen === 0 ? 'Nice ride!' : seen === 1 ? 'You visited a country!' : `You visited ${seen} countries!`),
+        el('div', { class: 'results-main' },
+          el('div', { class: 'results-map' }, map.el),
+          el('div', { class: 'stats' },
+            stat(formatWhole(state.score), 'points'),
+            stat(formatDistance(state.pedalledM, units), distanceWord(units)),
+            stat(formatDuration(state.elapsedMs), 'riding'),
+            seen > 0 && stat(`${right} of ${seen}`, 'right'))),
+        seen > 0 && el('ul', { class: 'result-flags' }, state.results.map((r) => el('li', { class: r.correct ? 'is-right' : '', 'aria-label': `${r.answer.name}, ${r.correct ? 'right' : 'missed'}` },
+          el('span', { 'aria-hidden': 'true' }, flagOf(r.answer.code)), r.answer.name))),
         firsts.length > 0 && el('ul', { class: 'firsts', role: 'status' }, firsts.map((f) => el('li', { class: 'badge' }, f))),
-        el('p', { class: 'muted-line' },
-          `${formatDistance(state.pedalledM, units)} ${distanceUnitLabel(units)} in ${formatDuration(state.elapsedMs)}`
-          + ` · ${points(state.distancePoints)} points from pedalling`),
-        state.results.length > 0 && el('p', { class: 'muted-line' },
-          `${right} of ${state.results.length} countries right · best streak ${state.bestStreak}`),
-        splits.length > 0 && el('p', { class: 'muted-line' },
-          `${units === 'mi' ? 'Miles' : 'Kilometres'}: ${splits.map((s) => formatDuration(s.ms)).join(' · ')}`),
-        state.bonusPoints > 0 && el('p', { class: 'muted-line' }, `${points(state.bonusPoints)} bonus points from sprints`),
-        !news && el('p', { class: 'muted-line' }, 'Too short to count as a ride this time.'),
-        rows.length > 0 && el('ul', { class: 'result-list' }, rows),
-        el('div', { class: 'btn-row' }, again, button('Home', onHome)),
-      ]);
-      root.hidden = false;
+        el('p', { class: 'next-goal' }, news ? `Next: ${goal}` : 'Too short to count, so nothing was saved.'),
+        el('div', { class: 'btn-row' }, button('Home', onHome), again)));
+      map.showTrip(tripOf(state));
+      if (firsts.length) confetti(root, { pieces: 90 });
       flyBtn = null;
       again.focus({ preventScroll: true });
     },

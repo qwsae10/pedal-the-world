@@ -21,6 +21,9 @@ import { haversineM, bearingDeg, angleDiff, normalizeDeg } from './geo.js';
 
 const MAX_MOVES_PER_TICK = 8;
 const MIN_MULTIPLIER = 0.1;
+const RETRY_MS = 1500;        // after a lost connection, ask again this often
+const WAITING_MAX_M = 60;     // and do not leap further than this once it is back
+const VISITED_KEPT = 400;
 
 /**
  * @param {{provider: import('../contracts.js').PanoProvider, config?: object}} opts
@@ -67,9 +70,14 @@ export function createRideEngine({ provider, config = {} }) {
   let chosenTurnId = null;
   /** @type {Set<string>} links of the current pano whose target failed to load */
   let failed = new Set();
+  /** @type {Set<string>} where this road has been, so the ride heads somewhere new when it can */
+  let visited = new Set();
+  let sinceNewM = 0;          // travelled since the last panorama not seen before
+  let retryAt = null;         // the connection is down: when to ask again
   /** @type {RideState|null} */
   let latest = null;
 
+  /** Resolves with null if there is no such panorama; rejects if it could not be asked for. */
   function loadPano(id) {
     let p = loads.get(id);
     if (!p) {
@@ -77,19 +85,19 @@ export function createRideEngine({ provider, config = {} }) {
       const myResolved = resolved;
       p = Promise.resolve()
         .then(() => provider.getPano(id))
-        .then((r) => r || null, () => null);
+        .then((r) => r || null);
       loads.set(id, p);
-      p.then((r) => { if (r) myResolved.set(id, r); });
-      p.then((r) => { if (!r && loads.get(id) === p) loads.delete(id); });
+      const forget = () => { if (loads.get(id) === p) loads.delete(id); };
+      p.then((r) => { if (r) myResolved.set(id, r); else forget(); }, forget);
     }
     return p;
   }
 
   /** The options and the link to take at the current pano. */
-  const plan = () => planAt({ pano, heading, prevId, chosenTurnId, failed });
+  const plan = () => planAt({ pano, heading, prevId, chosenTurnId, failed, visited });
 
   /** The same for any place on the road, so the way ahead can be worked out too. */
-  function planAt({ pano, heading, prevId, chosenTurnId, failed }) {
+  function planAt({ pano, heading, prevId, chosenTurnId, failed, visited }) {
     const links = (pano.links || []).filter((l) => !failed.has(l.id));
     const nonBack = links.filter((l) => l.id !== prevId);
     const back = links.find((l) => l.id === prevId) || null;
@@ -113,12 +121,14 @@ export function createRideEngine({ provider, config = {} }) {
       relative: c.relative,
     }));
 
+    // Somewhere new if there is a way to it: otherwise a car park is circled for ever.
+    const newest = (list) => (list.find((c) => !visited.has(c.link.id)) || list[0]).link;
     let pick = null;
     if (forward.length) {
       const chosen = chosenTurnId && kept.find((c) => c.link.id === chosenTurnId);
-      pick = (chosen || forward[0]).link;
+      pick = chosen ? chosen.link : newest(forward);
     } else if (nonBack.length) {
-      pick = nonBack.map(withRel).sort((a, b) => Math.abs(a.relative) - Math.abs(b.relative))[0].link;
+      pick = newest(nonBack.map(withRel).sort((a, b) => Math.abs(a.relative) - Math.abs(b.relative)));
     } else if (back) {
       pick = back;
     }
@@ -136,7 +146,7 @@ export function createRideEngine({ provider, config = {} }) {
       if (!r || myGen !== gen || !latest || latest.stepLengthM !== null || busy) return;
       const now = plan().pick;
       if (now && now.id === pick.id) emit(false);
-    });
+    }, () => {});   // the move itself will try again
   }
 
   function snapshot(moved) {
@@ -160,6 +170,8 @@ export function createRideEngine({ provider, config = {} }) {
       turnOptions,
       chosenTurnId: turnOptions.some((o) => o.id === chosenTurnId) ? chosenTurnId : null,
       moved,
+      offline: retryAt !== null,
+      sinceNewM,
     };
   }
 
@@ -170,13 +182,29 @@ export function createRideEngine({ provider, config = {} }) {
     }
   }
 
+  function arrive(at) {
+    if (!visited.has(at.id)) sinceNewM = 0;
+    visited.add(at.id);
+    if (visited.size > VISITED_KEPT) visited.delete(visited.values().next().value);
+  }
+
   async function moveLoop(myGen) {
     let moves = 0;
+    if (retryAt !== null && lastTickMs < retryAt) return moves;
     while (pending > 0 && moves < MAX_MOVES_PER_TICK) {
       const { pick } = plan();
       if (!pick) { pending = 0; break; }
-      const target = await loadPano(pick.id);
-      if (myGen !== gen) return moves;
+      let target;
+      try {
+        target = await loadPano(pick.id);
+        if (myGen !== gen) return moves;
+        retryAt = null;
+      } catch (e) {
+        if (myGen !== gen) return moves;
+        retryAt = lastTickMs + RETRY_MS;
+        pending = Math.min(pending, WAITING_MAX_M);
+        break;
+      }
       if (!target) { failed.add(pick.id); emit(false); continue; }
       const step = haversineM(pano, target);
       if (pending + 1e-6 < step) break; // epsilon absorbs float noise at exact multiples
@@ -187,6 +215,7 @@ export function createRideEngine({ provider, config = {} }) {
       heading = newHeading;
       chosenTurnId = null;
       failed = new Set();
+      arrive(target);
       moves++;
       emit(true);
       prefetch();
@@ -214,6 +243,9 @@ export function createRideEngine({ provider, config = {} }) {
       lastTickMs = null;
       chosenTurnId = null;
       failed = new Set();
+      visited = new Set();
+      retryAt = null;
+      arrive(start);
       loads = new Map();
       resolved = new Map();
       emit(false);
@@ -238,6 +270,7 @@ export function createRideEngine({ provider, config = {} }) {
       travelM += dTravel;
       elapsedMs += dt;
       pending += dTravel;
+      if (retryAt === null) sinceNewM += dTravel;
 
       if (busy) { emit(false); return; }
       busy = true;
@@ -268,7 +301,7 @@ export function createRideEngine({ provider, config = {} }) {
     async lookAhead(toTravelM) {
       if (!began) return null;
       const myGen = gen;
-      const at = { pano, heading, prevId, chosenTurnId, failed: new Set(failed) };
+      const at = { pano, heading, prevId, chosenTurnId, failed: new Set(failed), visited: new Set(visited) };
       let left = toTravelM - (travelM - pending);
       let reached = null;
       for (let moves = 0; moves < 60 && left > 0; moves++) {
@@ -285,6 +318,7 @@ export function createRideEngine({ provider, config = {} }) {
         at.pano = target;
         at.chosenTurnId = null;
         at.failed = new Set();
+        at.visited.add(target.id);
         reached = target;
       }
       if (!reached) return null;
