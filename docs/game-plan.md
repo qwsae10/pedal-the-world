@@ -24,7 +24,7 @@ Progress (29 November 2026):
   one. The Android project in `android/` has not been compiled: this Mac has
   no Android build tools.
 
-**December 2026: the "fun for Mom" version.** Where this differs from the plan
+**December 2026: the big fun update.** Where this differs from the plan
 below, this is what the game does now.
 - **A ride is a trip.** A plane carries her between countries while the next one
   loads, each answer is a postcard with a fact and the route so far on a map,

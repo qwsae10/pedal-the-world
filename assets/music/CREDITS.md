@@ -9,7 +9,7 @@ All six are matched to the same loudness (-18 LUFS with every layer playing).
 
 ## The first tracks, no longer played
 
-These stay until Isaac has compared them with the new ones. Downloaded
+These stay until they have been compared with the new ones. Downloaded
 29 November 2026; files are unchanged from their sources.
 
 | File | Title | Artist | Licence | Source |
