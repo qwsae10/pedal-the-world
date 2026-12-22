@@ -16,9 +16,10 @@ const WHOOSH_STREAKS_MS = 320;
  * @param {(info: {frac: number, pedalledM: number, moving: boolean}|null) => void} [opts.onProgress]
  *   Called every animation frame. null = this style has no next view to count to.
  *   The object is reused between calls.
+ * @param {(toTravelM: number) => Promise<{id: string, heading: number}|null>} [opts.lookAhead]  RideEngine.lookAhead
  * @param {() => void} [opts.onArrive]  the rider reached the flag and a new view is in
  */
-export function createJumpView(maps, container, { style = 'cut', onProgress = () => {}, onArrive = () => {} } = {}) {
+export function createJumpView(maps, container, { style = 'cut', onProgress = () => {}, onArrive = () => {}, lookAhead = null } = {}) {
   const stage = createPanoStage(maps, container);
   // Speed streaks over the picture for the whoosh and the time-lapse burst.
   const streaks = document.createElement('div');
@@ -31,6 +32,7 @@ export function createJumpView(maps, container, { style = 'cut', onProgress = ()
   const planner = createJumpPlanner({
     stage,
     style,
+    lookAhead,
     onArrive(how) {
       if (how === 'whoosh') {
         setStreaks(true);
@@ -83,6 +85,10 @@ export function createJumpView(maps, container, { style = 'cut', onProgress = ()
       planner.onState(state, latestAt, { snap: !!snap });
     },
     setPaused(p) { paused = !!p; },
+    /** Loads the next country's first view out of sight, while the ride is held for a question. */
+    preload(id, heading) { if (!destroyed) planner.preload(id, heading, performance.now()); },
+    /** True once the picture on screen has had time to load and sharpen. */
+    isSharp: () => stage.sharp(stage.front, performance.now()),
     /** Switches between the jump styles in place. lengthM (optional) overrides the distance between views. */
     setStyle(id, lengthM) {
       if (destroyed) return;

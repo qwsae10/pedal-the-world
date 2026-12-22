@@ -6,7 +6,9 @@
 // Why hidden loading matters (measured, desktop Chrome): a panorama loaded
 // straight into the visible viewer goes black, then blurry, and is sharp only
 // after about a second. One that has had that second out of sight cuts in clean.
+import { createTileWatch } from './tileWatch.js';
 import { minZoomForAspect } from '../core/glide.js';
+import { ARRIVE_LOAD_MS, VIEW_MAX_WAIT_MS } from '../config.js';
 
 const OPTIONS = {
   disableDefaultUI: true,
@@ -31,15 +33,17 @@ const norm360 = (h) => ((h % 360) + 360) % 360;
  * @param {HTMLElement} container
  * @param {{minLoadMs?: number, maxWaitMs?: number}} [opts]
  * @returns {import('../contracts.js').PanoStage}
- *   A hidden panorama counts as ready minLoadMs after it was asked for (and has
- *   answered OK), or after maxWaitMs whatever happened.
+ *   A hidden panorama counts as ready once its picture has finished arriving, or
+ *   after maxWaitMs whatever happened. Where the browser cannot tell when that is,
+ *   minLoadMs after it was asked for (and has answered OK) has to do.
  */
-export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = 2500 } = {}) {
+export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = VIEW_MAX_WAIT_MS } = {}) {
   let front = 0;
   let busy = false;
   let anim = null;
   let baseZoom = 0;
   let destroyed = false;
+  const tiles = createTileWatch();
 
   function makeSlot(index) {
     const isFront = index === front;
@@ -47,7 +51,7 @@ export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = 
     layer.className = 'pano-layer';
     layer.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;will-change:opacity,transform;';
     const pano = new maps.StreetViewPanorama(layer, OPTIONS);
-    const slot = { layer, pano, id: null, askedAt: 0, okAt: null, zoom: NaN };
+    const slot = { layer, pano, id: null, askedAt: 0, okAt: null, retried: false, zoom: NaN };
     place(slot, isFront);
     container.appendChild(layer);
     maps.event.addListener(pano, 'status_changed', () => {
@@ -60,6 +64,22 @@ export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = 
     slot.layer.style.opacity = isFront ? '1' : '0';
     slot.layer.style.zIndex = isFront ? '2' : '1';
     slot.layer.style.pointerEvents = isFront ? 'auto' : 'none';
+  }
+  function loaded(s, now, atLeastMs) {
+    if (s.id === null) return false;
+    const waited = now - s.askedAt;
+    if (waited >= maxWaitMs) {
+      // Not one tile came, so this picture would be black. Ask for it once more before giving up.
+      if (s.retried || !tiles.known() || tiles.any(s.id)) return true;
+      s.retried = true;
+      s.askedAt = now;
+      s.okAt = null;
+      s.pano.setPano('');
+      s.pano.setPano(s.id);
+      return false;
+    }
+    if (s.okAt === null) return false;
+    return tiles.known() ? tiles.done(s.id, now) : waited >= atLeastMs;
   }
   const slots = [makeSlot(0), makeSlot(1)];
   const backIndex = () => (front === 0 ? 1 : 0);
@@ -116,6 +136,7 @@ export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = 
       // Setting the id a panorama already holds raises no status event.
       const already = s.pano.getPano() === id && s.pano.getStatus() === 'OK';
       s.id = id;
+      s.retried = false;
       s.askedAt = now;
       s.okAt = already ? now : null;
       s.pano.setPano(id);
@@ -124,12 +145,10 @@ export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = 
       setZoom(s, baseZoom);
     },
 
-    ready(i, now) {
-      const s = slots[i];
-      if (s.id === null) return false;
-      const waited = now - s.askedAt;
-      return (s.okAt !== null && waited >= minLoadMs) || waited >= maxWaitMs;
-    },
+    ready: (i, now) => loaded(slots[i], now, minLoadMs),
+
+    /** Loaded long enough that opening a new country on it shows no black and little blur. */
+    sharp: (i, now) => loaded(slots[i], now, ARRIVE_LOAD_MS),
 
     /** Magnifies the front picture (1 = the widest view Google draws). */
     setScale(scale) {

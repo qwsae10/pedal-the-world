@@ -367,6 +367,11 @@ h1, h2, p { margin: 0; }
 .firsts { list-style: none; padding: 0; margin: 0.4em 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4em; }
 .firsts .badge { margin: 0; font-size: 0.85em; }
 .result-list { list-style: none; padding: 0; margin: 0.6em auto; max-width: 720px; display: grid; gap: 0.35em; }
+.btn.primary.fly-btn, .btn.primary.fly-btn:hover { background: linear-gradient(90deg, rgba(20, 35, 58, 0.22) var(--fill, 0%), transparent var(--fill, 0%)), var(--grad); }
+/* The end of the ride: a long list of countries scrolls, and the buttons under it stay in view. */
+.guess-panel.is-results { display: flex; flex-direction: column; }
+.is-results > * { flex: none; }
+.is-results > .result-list { flex: 0 1 auto; min-height: 7em; width: 100%; overflow: auto; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); max-width: 900px; }
 .result-row { display: flex; align-items: baseline; gap: 0.7em; padding: 0.5em 0.9em; border-radius: var(--radius-sm); background: var(--surface-2); text-align: left; }
 .result-row.is-correct .result-mark { color: var(--good); }
 .result-row.is-wrong .result-mark { color: var(--bad); }

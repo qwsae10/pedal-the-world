@@ -469,3 +469,29 @@ test('high multiplier crosses several panos in one tick, bounded per tick', asyn
   await c.engine.tick(0, 2100);
   assertEqual(c.engine.getState().pano.id, 'p8');
 });
+
+test('ride: looking ahead names the panorama the ride then reaches, turns included', async () => {
+  const panos = straightRoad(20, 10, 90);
+  addBranch(panos, 3, 0, 8);
+  for (const turn of [false, true]) {
+    const engine = createRideEngine({ provider: createFakeProvider(panos) });
+    engine.begin(panos[0], 90);
+    let now = 0;
+    const rideTo = async (m) => { while (engine.getState().travelM < m) await engine.tick(5, (now += 100)); };
+    await engine.tick(5, now);
+    await rideTo(32);
+    if (turn) engine.chooseTurn('b3_0');
+    const ahead = await engine.lookAhead(85);
+    assertEqual(engine.getState().pano.id, 'p3', 'looking ahead does not move her');
+    await rideTo(85.2);
+    assertEqual(ahead.id, engine.getState().pano.id);
+    assertEqual(ahead.id, turn ? 'b3_4' : 'p8');
+  }
+});
+
+test('ride: looking ahead at nothing new answers null', async () => {
+  const panos = straightRoad(5, 10, 90);
+  const engine = createRideEngine({ provider: createFakeProvider(panos) });
+  engine.begin(panos[0], 90);
+  assertEqual(await engine.lookAhead(4), null);
+});

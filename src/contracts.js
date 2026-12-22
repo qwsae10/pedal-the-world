@@ -83,6 +83,8 @@
  *   Feed a speed reading with its timestamp. Integrates distance and advances
  *   through panoramas when enough distance has accumulated.
  * @property {(panoId: string) => void} chooseTurn
+ * @property {(toTravelM: number) => Promise<{id: string, heading: number}|null>} lookAhead
+ *   The panorama the ride will be at once travelM gets there, if she takes no other turn.
  * @property {(listener: (state: RideState) => void) => (() => void)} onState
  * @property {() => RideState|null} getState
  * @property {() => void} pause
@@ -162,6 +164,7 @@
  * @property {(slot: number) => string|null} idOf   panorama a slot holds or is loading
  * @property {(slot: number, panoId: string, heading: number, nowMs: number) => void} load
  * @property {(slot: number, nowMs: number) => boolean} ready   loaded long enough to be sharp
+ * @property {(slot: number, nowMs: number) => boolean} [sharp]   loaded long enough to open a new country on
  * @property {(scale: number) => void} setScale   magnifies the front picture, >= 1
  * @property {() => void} swap     instant cut to the back slot
  * @property {() => void} kick     a small settle after a cut
@@ -244,6 +247,8 @@
  * @property {(listener: (state: TourState) => void) => (() => void)} onState
  * @property {() => Promise<Drop|null>} startLeg
  *   Finds the next place (phase 'travelling' only). null if the ride ended meanwhile.
+ * @property {() => Promise<Pano|null>} prepareLeg
+ *   During a question or its answer: finds the next place early. null if there is none.
  * @property {(totals: {pedalledM: number, elapsedMs: number}) => void} update
  *   The ride's running totals. Removes choices, asks the question at the
  *   milestone and ends a stay when the clock runs out.

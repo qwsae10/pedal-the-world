@@ -37,6 +37,9 @@ src/core/tourGame.js        World Tour: legs, questions, score and the ride cloc
 src/core/settings.js        every setting a rider can change, as a list of choices
 src/core/profiles.js        rider profiles: settings, records, passport, saved as one document
 src/core/rideRecord.js      what a finished ride adds to a rider's profile
+src/core/rideLog.js         what happened on each ride, moment by moment, kept on the device
+src/core/flyOn.js           the wait before the next country, filled by time and pedalling
+src/data/places.js          towns and sights a leg can start in (tools/build_places.py, tools/sights.json)
 src/core/splits.js          mile or kilometre split times
 src/core/passport.js        country stamps and badges
 src/core/weeklyGoal.js      rides this week against the weekly goal
@@ -50,6 +53,7 @@ src/ui/rideView.js          the picture during a ride, in the chosen ride style
 src/ui/streetView.js        Glide's view (applies the glide planner)
 src/ui/jumpView.js          the jump styles' view (applies the jump planner)
 src/ui/panoStage.js         stacked Google panoramas with hidden loading
+src/ui/tileWatch.js           tells when a panorama's picture has finished arriving
 src/ui/roadBar.js           the road bar: progress to the next view (Leap, Time-lapse)
 src/ui/home.js              main menu: Start riding, passport, records, and a gear for the rest
 src/ui/settingsScreen.js    settings, drawn from src/core/settings.js
@@ -72,6 +76,7 @@ android/                    the Android app: a full-screen window onto the game 
 tests/*.test.js             pure-logic tests
 tests/harness.js            tiny test runner (works in jsc and in a browser)
 tests/index.html            runs all tests in a browser
+tools/pretend-rider.cjs     plays whole rides in a browser and saves pictures and a report
 lab/                        ride style lab: the app's ride styles side by side on a
                             fixed road, for tuning (open lab/, or lab/?test=1 for
                             the blind taste test). Not linked from the app

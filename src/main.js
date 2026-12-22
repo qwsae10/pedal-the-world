@@ -3,6 +3,8 @@ import * as config from './config.js';
 import { loadGoogleMaps, createGooglePanoProvider } from './maps/googlePano.js';
 import { createCountryIndex } from './core/countries.js';
 import { createProfileStore } from './core/profiles.js';
+import places from './data/places.js';
+import { createRideLogStore } from './core/rideLog.js';
 import { createApp, createLoadingScreen } from './ui/app.js';
 import { createSound } from './ui/sound.js';
 import { createBikeSensor } from './ui/bikeSensor.js';
@@ -37,12 +39,15 @@ async function boot() {
   loading.showLoading();
   try {
     const [maps, countries] = await Promise.all([loadGoogleMaps(config.GOOGLE_MAPS_API_KEY), loadCountries()]);
-    const profiles = createProfileStore(makeStore());
+    const store = makeStore();
+    const profiles = createProfileStore(store);
     app.ready({
       maps,
       countries,
+      places,
       provider: createGooglePanoProvider(maps),
       profiles,
+      rideLogs: createRideLogStore(store),
       sound: createSound({ volume: config.SOUND_VOLUME, muted: !profiles.settings().sound }),
       sensor: createBikeSensor({ metresPerCrankRev: profiles.settings().gearM }),
       music: createMusic({ tracks: config.MUSIC_TRACKS, level: profiles.settings().music }),

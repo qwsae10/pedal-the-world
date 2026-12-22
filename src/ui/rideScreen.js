@@ -5,6 +5,7 @@ import { createDropper } from '../core/dropper.js';
 import { createTourGame } from '../core/tourGame.js';
 import { tourConfig } from '../core/settings.js';
 import { recordRide } from '../core/rideRecord.js';
+import { createFlyOn } from '../core/flyOn.js';
 import { createSplitTracker, splitLengthFor } from '../core/splits.js';
 import { createSprintPlanner, SPRINT_DEFAULTS } from '../core/sprint.js';
 import { formatDuration, formatSpeed, speedUnitLabel } from './format.js';
@@ -50,7 +51,7 @@ function layer(extraClass = '') {
  * @param {{home: () => void, ride: (minutes: number) => void}} nav
  */
 export function createRideScreen(ctx, rideMinutes, nav) {
-  const { maps, provider, countries, profiles, config, sound, music } = ctx;
+  const { maps, provider, countries, profiles, config, sound, music, rideLogs } = ctx;
   sound.unlock();   // this screen opens from a tap, so sound is allowed from here on
   // The rider's settings as the ride begins. Changes made in the pause menu are saved as they happen.
   const settings = profiles.settings();
@@ -63,7 +64,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   let multiplier = multipliers.includes(settings.travelMultiplier) ? settings.travelMultiplier : multipliers[0];
   let rideStyle = settings.rideStyle;
   engine.setMultiplier(multiplier);
-  const dropper = createDropper({ provider, countries, rng: Math.random, config });
+  const dropper = createDropper({ provider, countries, rng: Math.random, places: ctx.places, config });
   const game = createTourGame({ dropper, countries, rng: Math.random, rideMinutes, config: rules });
   const splits = createSplitTracker({ splitLengthM: splitLengthFor(units) });
   // What she already has, so the ride can call out a first stamp or a fastest mile as it happens.
@@ -78,6 +79,16 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   });
   const speed = createSpeedSource(ctx.sensor);
   const wake = createWakeLock();
+  // What happens on this ride, kept on this device so the game can be improved from it.
+  const log = rideLogs.start({
+    rider: riderBefore.id, minutes: rideMinutes, pedals: speed.isSimulated ? 'test' : 'sensor',
+    version: ctx.updater ? ctx.updater.version() : '', settings,
+  }, Date.now(), performance.now());
+  const note = (event, data) => log.note(event, performance.now(), data);
+  const secondsSince = (at) => Math.round((performance.now() - at) / 100) / 10;
+  let waitFrom = 0;       // when the search for the next road began
+  let phaseAt = 0;        // when the question or its answer came up
+  let flewByHand = false; // she tapped "Fly on" rather than letting the countdown run out
 
   // ---- DOM ----
   const panoEl = el('div', { class: 'pano' });
@@ -90,6 +101,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   let frameShown = false;
   let framePct = -1;
   const streetView = createRideView(maps, panoEl, rideStyle, {
+    lookAhead: (toTravelM) => engine.lookAhead(toTravelM),
     onProgress(info) {
       const on = !!info;
       if (on !== frameShown) { frameShown = on; frameBar.hidden = !on; }
@@ -135,7 +147,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   const overlay = createTourOverlay({
     units,
     onPick: (code) => game.submitGuess(code),
-    onFly: () => game.flyOn(),
+    onFly: () => { flewByHand = true; game.flyOn(); },
     onStay: () => game.stay(),
     onHome: () => nav.home(),
     onRideAgain: () => nav.ride(rideMinutes),
@@ -201,7 +213,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
         arrow.innerHTML = ARROW_SVG;
         turnsEl.append(el('button', {
           type: 'button', class: 'btn turn', 'data-id': o.id,
-          onclick: () => engine.chooseTurn(o.id),
+          onclick: () => { note('turn', { to: Math.round(o.relative) }); engine.chooseTurn(o.id); },
         }, arrow, el('span', { class: 'turn-label' })));
       }
     }
@@ -338,6 +350,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     updateTurns(state);
     renderHud();
     if (!busy) {
+      if (onRoad() && !paused) log.ride(state.speedMps, lastStateAt, state.moved);
       const t = totals();
       for (const s of splits.update(t.m, t.ms)) showSplit(s);
       game.update({ pedalledM: t.m, elapsedMs: t.ms });
@@ -363,6 +376,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   async function beginLeg() {
     if (busy || destroyed) return;
     busy = true;
+    waitFrom = performance.now();
     pauseEngine();
     showBusy(tour.legIndex < 0 ? 'Finding a road…' : 'Flying to a new country…');
     updateHint();
@@ -370,9 +384,20 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       const drop = await game.startLeg();
       if (destroyed || !drop) return;
       startAt(drop.pano);
+      // Keep the ride held until there is a picture to ride into.
+      pauseEngine();
+      while (!streetView.isSharp()) {
+        await new Promise((r) => { setTimeout(r, 50); });
+        if (destroyed) return;
+      }
+      if (tour.phase !== 'riding') { busy = false; return; }   // the ride ended meanwhile
+      resumeEngine();
+      log.rolling(performance.now());
+      note('road', { wait: secondsSince(waitFrom), country: drop.country.code, pano: drop.pano.id });
       busyLayer.hide();
     } catch (e) {
       if (destroyed) return;
+      note('noroad', { wait: secondsSince(waitFrom) });
       busyLayer.show(
         el('h2', {}, "Couldn't find a road"),
         el('p', {}, 'Please try again.'),
@@ -393,13 +418,17 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   }
   function startCountdown() {
     stopCountdown();
-    let left = config.FLY_ON_COUNTDOWN_S || 0;
-    if (!(left > 0)) return;
-    overlay.setCountdown(left);
-    countdownTimer = setInterval(() => {
-      left--;
-      if (left <= 0) { stopCountdown(); game.flyOn(); } else overlay.setCountdown(left);
-    }, 1000);
+    if (!(config.FLY_ON_COUNTDOWN_S > 0)) return;
+    const flyOn = createFlyOn({ countdownS: config.FLY_ON_COUNTDOWN_S, pedalM: config.FLY_ON_PEDAL_M });
+    let last = performance.now();
+    const step = () => {
+      const now = performance.now();
+      const f = flyOn.tick(now - last, now - latestSpeedAt < STALE_SPEED_MS ? latestSpeed : 0);
+      last = now;
+      if (f.done) { stopCountdown(); game.flyOn(); } else overlay.setCountdown(f.secondsLeft, f.frac);
+    };
+    step();
+    countdownTimer = setInterval(step, 100);
   }
 
   function finishRide(st) {
@@ -411,6 +440,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     if (simPanel) simPanel.root.hidden = true;
     if (!recorded) {
       recorded = true;
+      note('end', { how: st.timeUp ? 'clock' : 'quit', score: st.score, m: Math.round(st.pedalledM) });
       // Save the ride to the rider's profile and find out what is new.
       profiles.updateActive((p) => {
         const r = recordRide(p, {
@@ -444,9 +474,16 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       music.duck(st.phase === 'question' || st.phase === 'reveal' || st.phase === 'finished');
       if (st.phase === 'question') {
         if (st.legProgressM >= st.legLengthM) { roadBar.pop(); sound.play('flag'); }   // she reached the flag
+        note('question', { early: st.legProgressM < st.legLengthM, choices: st.choices.length, m: Math.round(st.legProgressM) });
+        phaseAt = performance.now();
         pauseEngine();
         overlay.showQuestion(st);
+        // Find the next country and load its picture out of sight, ready for when she flies.
+        game.prepareLeg().then((pano) => { if (pano && !destroyed && (tour.phase === 'question' || tour.phase === 'reveal')) streetView.preload(pano); });
       } else if (st.phase === 'reveal') {
+        note('answer', { right: st.correct, was: st.answer.code, said: st.guess.code, think: secondsSince(phaseAt), points: st.lastPoints });
+        phaseAt = performance.now();
+        flewByHand = false;
         sound.play(st.correct ? 'correct' : 'wrong');
         if (st.correct && st.multiplier > before.multiplier) setTimeout(() => sound.play('streak'), 380);
         const newStamp = st.correct && !stamped.has(st.answer.code);
@@ -454,11 +491,15 @@ export function createRideScreen(ctx, rideMinutes, nav) {
         overlay.showReveal(st, { newStamp });
         startCountdown();
       } else if (st.phase === 'travelling') {
+        if (prev === 'staying') note('fly', { from: 'stay' });
+        else note('fly', { after: secondsSince(phaseAt), tapped: flewByHand });
         sound.play('fly');
         bump(scoreLabel);
         overlay.hide();
         beginLeg();
       } else if (st.phase === 'staying') {
+        note('stay', { after: secondsSince(phaseAt) });
+        log.rolling(performance.now());
         overlay.hide();
         resumeEngine();
       } else if (st.phase === 'finished') {
@@ -471,6 +512,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   // ---- pause / end ----
   function pause() {
     if (!canAct()) return;
+    note('pause');
     paused = true;
     pauseEngine();
     music.pause();
@@ -490,6 +532,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       const now = profiles.settings();
       more.replaceChildren(...SETTINGS.filter((d) => apply[d.key] && !d.soon).map((d) => createSettingRow(d, now, (value) => {
         if (!profiles.setSetting(d.key, value)) return;
+        note('setting', { key: d.key, value });
         apply[d.key](value);
         renderMore();
       })));
@@ -502,6 +545,8 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     resumeBtn.focus({ preventScroll: true });
   }
   function resume() {
+    note('resume');
+    log.rolling(performance.now());
     paused = false;
     pauseLayer.hide();
     resumeEngine();
@@ -557,6 +602,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     /** The Android back button: pause if she is riding; otherwise leave things as they are. */
     back() { pause(); },
     destroy() {
+      if (!recorded) note('left');   // the screen was closed with the ride still going
       destroyed = true;
       clearTimeout(startTimer);
       clearInterval(engineTimer);

@@ -4,6 +4,8 @@ import './dropper.test.js';
 import './tour.test.js';
 import './profiles.test.js';
 import './rideRecord.test.js';
+import './rideLog.test.js';
+import './flyOn.test.js';
 import './splits.test.js';
 import './weeklyGoal.test.js';
 import './passport.test.js';

@@ -54,7 +54,7 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
     /** @param {import('../contracts.js').TourState} state */
     showQuestion(state) {
       clear(panel);
-      panel.classList.remove('is-right', 'is-miss');
+      panel.classList.remove('is-right', 'is-miss', 'is-results');
       append(panel, [
         el('h2', { class: 'guess-title' }, 'Which country is this?'),
         el('p', { class: 'guess-sub' }, `${state.choices.length} choices · ${points(state.pointsNow)} points`),
@@ -69,7 +69,7 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
      */
     showReveal(state, { newStamp = false } = {}) {
       flyLabel = state.timeUp ? 'See results' : 'Fly on ✈';
-      flyBtn = button(flyLabel, onFly, { cls: 'primary' });
+      flyBtn = button(flyLabel, onFly, { cls: 'primary fly-btn' });
       let streak = '';
       if (state.streak >= 2) {
         streak = `🔥 ${state.streak} in a row`;
@@ -94,15 +94,18 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
         el('div', { class: 'reveal-foot' },
           el('span', { class: 'score-line' }, `Score ${points(state.score)}`),
           el('div', { class: 'reveal-btns' }, !state.timeUp && button('Stay here', onStay), flyBtn)),
-        state.timeUp && el('p', { class: 'muted-line' }, "Time's up. That was the last one."),
+        el('p', { class: 'muted-line' }, state.timeUp ? "Time's up. That was the last one." : 'Keep pedalling to fly sooner'),
       ]);
       root.hidden = false;
       flyBtn.focus({ preventScroll: true });
     },
 
-    /** Seconds until she flies on by herself, shown on the button. */
-    setCountdown(seconds) {
-      if (flyBtn) flyBtn.textContent = seconds > 0 ? `${flyLabel} · ${seconds}` : flyLabel;
+    /** Seconds until she flies on by herself, and how full the button is (0..1). */
+    setCountdown(seconds, frac = 0) {
+      if (!flyBtn) return;
+      const text = seconds > 0 ? `${flyLabel} · ${seconds}` : flyLabel;
+      if (flyBtn.textContent !== text) flyBtn.textContent = text;
+      flyBtn.style.setProperty('--fill', `${(frac * 100).toFixed(1)}%`);
     },
 
     /**
@@ -130,6 +133,7 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
       if (news && (news.isNewHighScore || news.newBadges.length || news.bestSplit)) confetti(root, { pieces: 90 });
       clear(panel);
       panel.classList.remove('is-right', 'is-miss');
+      panel.classList.add('is-results');
       append(panel, [
         el('h2', { class: 'guess-title' }, 'Ride complete'),
         el('p', { class: 'big-score' }, el('span', { class: 'num' }, points(state.score)), ' points'),
