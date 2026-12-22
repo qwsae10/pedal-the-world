@@ -18,11 +18,12 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 
 // speedMph: usual speed. wobble: how much it drifts. early: chance of tapping
-// "I know it!" at each check. think: seconds to answer. stay, turn, rest: chances.
+// "I know it!" at each check. think: seconds to answer. stay, turn, rest, ticket: chances;
+// ticket is picking a journey rather than letting the plane surprise her.
 const RIDERS = {
-  beginner: { speedMph: 9, wobble: 3, early: 0.01, think: [4, 9], stay: 0.1, turn: 0.1, rest: 0.02 },
-  steady: { speedMph: 13, wobble: 1.5, early: 0.02, think: [2, 5], stay: 0.1, turn: 0.3, rest: 0 },
-  racer: { speedMph: 19, wobble: 2, early: 0.06, think: [1, 2], stay: 0, turn: 0.1, rest: 0 },
+  beginner: { speedMph: 9, wobble: 3, early: 0.01, think: [4, 9], stay: 0.1, turn: 0.1, rest: 0.02, ticket: 0.3 },
+  steady: { speedMph: 13, wobble: 1.5, early: 0.02, think: [2, 5], stay: 0.1, turn: 0.3, rest: 0, ticket: 0.5 },
+  racer: { speedMph: 19, wobble: 2, early: 0.06, think: [1, 2], stay: 0, turn: 0.1, rest: 0, ticket: 0.5 },
 };
 // The MYX bike's screen, less the Back/Home bar the app leaves room for.
 const SCREEN = { width: 1920, height: 1032 };
@@ -127,6 +128,7 @@ async function main() {
       await wait(1.2);   // the stamp has landed
       await picture('answer');
       if (Math.random() < who.stay) await page.getByRole('button', { name: 'Stay here' }).click({ timeout: 800 }).catch(() => {});
+      else if (Math.random() < who.ticket) { await wait(between(who.think)); await page.locator('.ticket').first().click({ timeout: 800 }).catch(() => {}); }
     } else if (now.screen === 'message' && Date.now() - since > 1000) {
       await picture('message');
       await page.locator('.overlay-panel .btn.primary:visible').first().click({ timeout: 800 }).catch(() => {});
@@ -156,7 +158,7 @@ async function main() {
   const report = [
     `# Pretend ride: ${o.rider}, ${o.minutes === '0' ? 'no limit' : `${o.minutes} minutes`}`, '',
     `- Ended: ${s.ending}, after ${n(s.seconds, ' s')}, of which ${n(s.ridingSeconds, ' s')} riding`,
-    `- Countries: ${s.countries}. Right: ${s.right} of ${s.answered} (random guesses). Early answers: ${s.early}`,
+    `- Countries: ${s.countries}. Right: ${s.right} of ${s.answered} (random guesses). Early answers: ${s.early}. Journeys chosen: ${s.tickets}. Tailwinds: ${s.tailwinds}`,
     `- Wait for each new country: ${n(s.waitMean, ' s')} on average, ${n(s.waitMost, ' s')} at worst`,
     `- Stuck with no new view: ${s.stuck}. Roads not found: ${s.failedDrops}`,
     `- Score: ${s.score}. Speed: ${n(s.speedMean === null ? null : s.speedMean / 0.44704, ' mph')}`,

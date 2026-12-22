@@ -273,9 +273,9 @@ export function createTourGame({
     submitGuess(code) {
       if (phase !== 'question') return false;
       const board = choices();
-      const picked = board.find((c) => c.code === code);
-      if (!picked || struck.includes(code)) return false;
-      const correct = picked.code === drop.country.code;
+      const chosen = board.find((c) => c.code === code);
+      if (!chosen || struck.includes(code)) return false;
+      const correct = chosen.code === drop.country.code;
       const tries = struck.length + 1;
       if (!correct) {
         streak = 0;
@@ -287,8 +287,8 @@ export function createTourGame({
       if (correct && tries === 1) streak++;
       if (streak > bestStreak) bestStreak = streak;
       answerPoints += lastPoints;
-      guess = picked;
-      results.push({ answer: drop.country, guess: picked, correct, points: lastPoints, choices: board.length, legM: legProgressM, tries, place: drop.place || '', at: { lat: drop.pano.lat, lng: drop.pano.lng } });
+      guess = chosen;
+      results.push({ answer: drop.country, guess: chosen, correct, points: lastPoints, choices: board.length, legM: legProgressM, tries, place: drop.place || '', at: { lat: drop.pano.lat, lng: drop.pano.lng } });
       phase = 'reveal';
       emit();
       return true;

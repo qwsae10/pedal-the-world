@@ -110,6 +110,8 @@ export function summarizeLog(log) {
     answered: answers.length,
     early: of('question').filter((x) => x.early).length,
     stays: of('stay').length,
+    tickets: of('fly').filter((x) => x.ticket).length,
+    tailwinds: of('tailwind').length,
     pauses: of('pause').length,
     turns: of('turn').length,
     stuck: of('stuck').length,

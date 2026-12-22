@@ -39,11 +39,36 @@ below, this is what the game does now.
   questions and postcards too, and the clock waits while she rests.
 - **94 countries, about 1,400 places**, each tried on live Street View. No more
   random points.
-- **Six original tunes** that build as she pedals (`tools/make_music.py`). The
-  five November tracks are still in `assets/music/`, unused.
+- **Choose the next flight.** After an answer she picks one of two journeys or
+  lets the plane surprise her, which it does by itself after 24 seconds or a
+  little pedalling. The 94 countries form 17 journeys (`src/data/journeys.js`).
+  Finishing one is worth 500 points, and then it can be done again in gold: a
+  stamp turns gold when its country has been guessed right three times.
+- **Tailwind.** Pedalling fills a bar, measured against her own usual pace and
+  never a fixed speed. When it is full she gets the country's third clue.
+  Resting costs nothing, and what is left over carries on to the next country.
+- **Golden stops** count double: about one in six, the first of the day, and
+  the last of a ride. After the last one she can finish or add one more.
+- **Traveller levels.** Every point she ever scores counts towards the next of ten
+  levels, each with something new to ride along the road bar.
+- **Recorded music** by musicians who share it freely (`assets/music/CREDITS.md`,
+  credited in Settings). It is soft and muffled while she rests and opens up as
+  she pedals. Earlier music is still in `assets/music/`, unused.
 - **Safer:** a ride survives the bike being switched off, a Wi-Fi drop, a sensor
   that sleeps, and a road that runs out.
 - The Android app has been built and runs on the bike with a cadence sensor.
+
+**Why these mechanics.** The loop is look, wonder, find out, collect, choose,
+and each step sets up the next:
+- *A choice of her own* after each answer, with a journey nearly finished as the
+  reason to fly once more.
+- *Effort that pays.* The tailwind makes the last stretch to a full bar worth a
+  push, on a good day or a tired one.
+- *Surprise.* A golden stop can be the next one.
+- *Goals at every distance:* a clue (seconds), a stamp (a minute), a journey (a
+  ride or two), a level (days), a gold passport (months).
+- *Nothing to lose.* No daily streak to break, no lives, no countdown that takes
+  something away. A day off costs nothing; coming back is worth a golden stop.
 
 ## 1. The game in one paragraph
 

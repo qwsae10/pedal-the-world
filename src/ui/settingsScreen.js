@@ -7,6 +7,7 @@ import { SETTINGS } from '../core/settings.js';
 import { createSettingRow } from './settingRow.js';
 import { createSensorPanel } from './sensorPanel.js';
 import { createHowTo } from './howTo.js';
+import { MUSIC_TRACKS } from '../config.js';
 
 export function createSettingsScreen(ctx, nav) {
   const { profiles, sound, sensor, music, updater } = ctx;
@@ -58,6 +59,14 @@ export function createSettingsScreen(ctx, nav) {
       showMore && section('This app',
         el('p', { class: 'setting-text' }, `Version ${updater.version() || 'unknown'}. New versions arrive by themselves when the main menu is open.`),
         el('div', { class: 'btn-row' }, button('Check for an update now', async () => { if (!(await updater.check({ force: true }))) render(); }))),
+      showMore && section('Music credits',
+        el('p', { class: 'setting-text' }, 'Thank you to the musicians who share their work. Tracks are shortened and matched in loudness.'),
+        [...new Set(MUSIC_TRACKS.map((t) => t.by))].map((by) => {
+          const theirs = MUSIC_TRACKS.filter((t) => t.by === by);
+          const { from, licence } = theirs[0];
+          const terms = licence.startsWith('CC0') ? 'CC0 1.0: creativecommons.org/publicdomain/zero/1.0' : 'Creative Commons Attribution 4.0: creativecommons.org/licenses/by/4.0';
+          return el('p', { class: 'setting-text' }, `${theirs.map((t) => `“${t.title}”`).join(', ')} by ${by} (${from.replace('https://', '')}). ${terms}.`);
+        })),
       showMore && section('Records',
         el('p', { class: 'setting-text' }, 'Scores, distance, stamps and badges go back to zero. Settings and the rider stay.'),
         el('div', { class: 'btn-row' }, erase)),

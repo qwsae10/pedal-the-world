@@ -22,9 +22,9 @@ export const POINTS_PER_EXTRA_CHOICE = 50;   // more for each choice above CHOIC
 export const STREAK_MULTIPLIERS = [[5, 2], [3, 1.5]];   // [right answers in a row, multiplier], highest first
 export const GOLDEN_CHANCE = 0.18;           // a stop after the first is golden this often, never two running
 export const GOLDEN_MULTIPLIER = 2;          // what a golden stop does to its points
-export const TAILWIND_FILL = 0.9;            // legs' worth of pedalling, at her usual pace, to fill the tailwind
+export const TAILWIND_FILL = 1.4;            // legs' worth of pedalling, at her usual pace, to fill the tailwind
 export const TAILWIND_POINTS = 50;           // what a tailwind gives when there is no clue left to give
-export const TAILWIND_MS = 14000;            // how long it is felt: the music lifts and the road rushes
+export const TAILWIND_MS = 14000;            // how long the music carries the lift
 export const DISTANCE_POINT_M = 10;          // one point for every this many metres pedalled
 export const SOUND_VOLUME = 0.5;             // sound effects, 0..1
 
@@ -44,8 +44,8 @@ export const MUSIC_TRACKS = [
   { file: 'walking-away', key: -5, title: 'Walking Away', by: 'HoliznaCC0', from: 'https://freemusicarchive.org/music/holiznacc0', licence: 'CC0 1.0' },
   { file: 'summer-break', key: 0, title: 'Summer Break', by: 'HoliznaCC0', from: 'https://freemusicarchive.org/music/holiznacc0', licence: 'CC0 1.0' },
 ];
-export const FLY_ON_COUNTDOWN_S = 20;        // after an answer, fly to a new country after this long
-export const FLY_ON_PEDAL_M = 170;           // pedalling fills the countdown too: this far would fill it by itself
+export const FLY_ON_COUNTDOWN_S = 24;        // after an answer, fly to a new country after this long
+export const FLY_ON_PEDAL_M = 220;           // pedalling fills the countdown too: this far would fill it by itself
 export const FLIGHT_MS = 1500;               // the plane crosses the screen for at least this long
 export const CLUE_MS = 11000;                // how long a clue stays up while she rides
 export const LOST_ROAD_M = 260;              // travelled this far without a new view: the road has run out

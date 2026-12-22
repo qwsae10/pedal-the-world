@@ -125,8 +125,6 @@ export function createSound({ volume = 0.5, muted: startMuted = false } = {}) {
     sprint: (t) => { for (const [f, i] of [[G4, 0], [G4, 1], [C5, 2]]) key(f, t + i * 0.18, { dur: 0.4 }); },
     /** A sprint won. */
     sprintWon: (t) => chord([C4, E4, G4, B4, D5, G5], t, { roll: 0.05 }),
-    /** The clock has run out: this is the last one. */
-    lastOne: (t) => { key(G4, t, { dur: 0.8 }); key(E4, t + 0.3, { dur: 1.2 }); },
     /** The ride is over. */
     finish: (t) => { chord([F4, A4, C5, E5], t, { dur: 1.2 }); chord([C4, E4, G4, B4, D5, G5], t + 0.55, { roll: 0.06, dur: 3 }); },
     /** A new high score, or a new traveller level, after the finish. */

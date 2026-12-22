@@ -7,10 +7,11 @@ import { el } from './dom.js';
 const DASH_PERIOD_PX = 60;   // must match the repeat in styles.css
 const PX_PER_M = 8;
 
-export function createRoadBar() {
+/** @param {string} vehicle  an emoji that faces left; the bar turns it round */
+export function createRoadBar(vehicle = '🚴') {
   const fill = el('div', { class: 'roadbar-fill' });
   const dashes = el('div', { class: 'roadbar-dashes' });
-  const rider = el('span', { class: 'roadbar-rider', 'aria-hidden': 'true' }, el('span', {}, '🚴'));
+  const rider = el('span', { class: 'roadbar-rider', 'aria-hidden': 'true' }, el('span', {}, vehicle));
   const track = el('div', { class: 'roadbar-track' }, rider);
   const flag = el('span', { class: 'roadbar-flag', 'aria-hidden': 'true' }, '🏁');
   const postsEl = el('div', { class: 'roadbar-posts', 'aria-hidden': 'true' });
@@ -51,6 +52,8 @@ export function createRoadBar() {
       postsEl.replaceChildren(...posts.map((p) => p.el));
       lastFrac = -1;
     },
+    /** A golden stop paints the road gold. */
+    setGolden(on) { root.classList.toggle('is-golden', !!on); },
     /** The rider reached the flag. */
     pop() {
       root.classList.remove('is-pop');

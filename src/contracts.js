@@ -223,7 +223,9 @@
  * @property {number} legProgressM      metres pedalled this leg
  * @property {Country[]} choices        choices still on the board, in a fixed order
  * @property {string[]} struck          codes she has tried and that were wrong; one miss is allowed
- * @property {Clue[]} clues             clues earned so far on this leg
+ * @property {Clue[]} clues             clues earned so far on this leg, in the order she got them
+ * @property {'luck'|'welcome'|'finale'|null} golden  why this stop counts double; null if it does not
+ * @property {string|null} journey      id of the journey she chose for this leg
  * @property {string} place             name of the place, set with answer; empty before
  * @property {number} pointsNow         what a right answer would score now, streak included
  * @property {Country|null} answer      the country, set only in 'reveal' and 'staying'
@@ -241,7 +243,8 @@
  * @property {number} elapsedMs         time spent pedalling (src/core/rideMeter.js)
  * @property {number|null} rideLengthMs null = no limit
  * @property {number|null} remainingMs  time left on the clock; null = no limit
- * @property {boolean} timeUp           the clock has run out; the leg in hand is the last
+ * @property {boolean} timeUp           the clock has run out; the leg in hand is the last, unless she adds one
+ * @property {boolean} finaleDone       the golden last stop has begun or been
  * @property {LegResult[]} results
  */
 
@@ -272,7 +275,10 @@
  * @property {() => boolean} guessNow     answer before the milestone
  * @property {(code: string) => boolean} submitGuess
  * @property {() => boolean} stay         after the answer: keep riding this road
- * @property {() => boolean} flyOn        after the answer or a stay: new country, or the end if time is up
+ * @property {(o?: {ticket?: {journey: string, among: string[], region: string[]}, encore?: boolean}) => boolean} flyOn
+ *   after the answer or a stay: a new country, or the end if time is up. ticket: on a journey she chose.
+ *   encore: one more country though time is up
+ * @property {() => boolean} giveClue     the country's third clue, earned by pedalling; false if there is none to give
  * @property {(points: number) => boolean} addBonus   extra points from outside the questions
  * @property {() => boolean} finish       end the ride now
  */
