@@ -7,6 +7,7 @@
 // straight into the visible viewer goes black, then blurry, and is sharp only
 // after about a second. One that has had that second out of sight cuts in clean.
 import { minZoomForAspect } from '../core/glide.js';
+import { ARRIVE_LOAD_MS, ARRIVE_MAX_WAIT_MS } from '../config.js';
 
 const OPTIONS = {
   disableDefaultUI: true,
@@ -129,6 +130,13 @@ export function createPanoStage(maps, container, { minLoadMs = 300, maxWaitMs = 
       if (s.id === null) return false;
       const waited = now - s.askedAt;
       return (s.okAt !== null && waited >= minLoadMs) || waited >= maxWaitMs;
+    },
+
+    /** Loaded long enough that opening a new country on it shows no black and little blur. */
+    sharp(i, now) {
+      const s = slots[i];
+      const waited = now - s.askedAt;
+      return s.id !== null && ((s.okAt !== null && waited >= ARRIVE_LOAD_MS) || waited >= ARRIVE_MAX_WAIT_MS);
     },
 
     /** Magnifies the front picture (1 = the widest view Google draws). */

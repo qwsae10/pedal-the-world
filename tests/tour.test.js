@@ -38,6 +38,36 @@ function answer(game, answerCode, right) {
   return game.getState();
 }
 
+test('tour: the next place can be found early, once, without giving it away', async () => {
+  const { game, dropper } = newGame();
+  assertEqual(await game.prepareLeg(), null, 'not before the first leg');
+  await game.startLeg();
+  assertEqual(await game.prepareLeg(), null, 'not while riding');
+  game.guessNow();
+  assertEqual((await game.prepareLeg()).id, 'p-JP');
+  await game.prepareLeg();
+  assertEqual(game.getState().answer, null);
+  answer(game, 'FR', true);
+  game.stay();
+  game.flyOn();
+  assertEqual((await game.startLeg()).country.code, 'JP');
+  assertEqual(dropper.calls, [[], ['FR']], 'one search a leg, and never the country she is in');
+});
+
+test('tour: a failed early search is tried again when the leg starts', async () => {
+  let fail = false;
+  const inner = fakeDropper(['FR', 'JP']);
+  const game = createTourGame({ dropper: { drop: async (o) => { if (fail) throw new Error('offline'); return inner.drop(o); } }, countries, rng: mulberry32(7), config: CONFIG });
+  await game.startLeg();
+  game.guessNow();
+  fail = true;
+  assertEqual(await game.prepareLeg(), null);
+  fail = false;
+  answer(game, 'FR', false);
+  game.flyOn();
+  assertEqual((await game.startLeg()).country.code, 'JP');
+});
+
 test('tour: a leg starts with every choice and hides the answer', async () => {
   const { game } = newGame();
   assertEqual(game.getState().phase, 'travelling');

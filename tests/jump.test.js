@@ -187,3 +187,34 @@ test('jump: changing style starts again from where the rider is', () => {
   r.ride(2600);
   assert(stage.log.some((l) => l.startsWith('whoosh')));
 });
+
+test('jump: a view preloaded during a question is on screen at once in the new country', () => {
+  for (const style of ['cut', 'hop', 'leap', 'lapse']) {
+    const stage = fakeStage();
+    const planner = createJumpPlanner({ stage, style, config: CONFIG });
+    const r = rider(planner);
+    r.ride(4000);
+    const before = stage.onScreen();
+    planner.preload('next', 10, r.now);
+    for (let t = 0; t < 2000; t += 50) planner.frame(r.now + t, r.travelM);
+    assertEqual(stage.onScreen(), before, `${style}: the old road stays until she flies`);
+    const loads = stage.log.length;
+    planner.onState({ pano: { id: 'next', lat: 0, lng: 0, links: [] }, heading: 10, nextHeading: 10, nextPanoId: 'n2', speedMps: 0, multiplier: 1, distanceM: 0, travelM: 0, pendingM: 0, moved: false }, r.now + 2000, { snap: true });
+    assertEqual(stage.onScreen(), 'next', style);
+    assertEqual(stage.log.slice(loads), ['swap next'], `${style}: nothing is loaded again`);
+  }
+});
+
+test('jump: staying on the road after a preload never shows the next country', () => {
+  for (const style of ['cut', 'hop', 'leap', 'lapse']) {
+    const stage = fakeStage();
+    const planner = createJumpPlanner({ stage, style, config: CONFIG });
+    const r = rider(planner);
+    r.ride(5500);
+    planner.preload('next', 10, r.now);
+    for (let i = 0; i < 300; i++) {
+      r.ride(50);
+      assert(stage.onScreen() !== 'next', style);
+    }
+  }
+});

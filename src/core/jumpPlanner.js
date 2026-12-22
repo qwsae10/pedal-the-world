@@ -52,6 +52,7 @@ export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive 
   let burst = null;            // {nextAt}
   let trail = [];              // panoramas the engine has reached since `shown`
   let frames = [];             // time-lapse: [{slot, entry}] loaded and waiting, in ride order
+  let waiting = null;          // id of the next country's first view, loading in the back slot during a question
   let marks = 0;               // time-lapse: how many of this charge's frame points have passed
 
   const roadHeading = (s) => (typeof s.nextHeading === 'number' ? s.nextHeading : s.heading);
@@ -70,6 +71,8 @@ export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive 
   function showHere(state, now) {
     endBurst();
     stage.settle();
+    if (waiting === state.pano.id && stage.idOf(stage.back) === waiting) stage.swap();   // loaded out of sight already
+    waiting = null;
     stage.load(stage.front, state.pano.id, roadHeading(state), now);
     stage.setScale(1);
     shown = { id: state.pano.id, travelM: arrivedAt(state) };
@@ -179,6 +182,7 @@ export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive 
   return {
     onState(state, nowMs, { snap = false } = {}) {
       if (snap || !shown) { latest = state; showHere(state, nowMs); return; }
+      waiting = null;   // she is riding this road again, so the back slot is needed for it
       const last = trail.length ? trail[trail.length - 1].id : shown.id;
       if (state.moved && state.pano.id !== last) {
         trail.push({ id: state.pano.id, heading: roadHeading(state), travelM: arrivedAt(state) });
@@ -190,9 +194,21 @@ export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive 
     frame(nowMs, travelM) {
       if (!latest || !shown) return null;
       const since = Math.max(0, travelM - shown.travelM);
+      if (waiting) return styleHasBar(mode) ? { frac: Math.min(1, since / cfg[mode === 'lapse' ? 'LAPSE_LENGTH_M' : 'LEAP_LENGTH_M']) } : null;
       if (mode === 'leap') return frameLeap(nowMs, since, travelM);
       if (mode === 'lapse') return frameLapse(nowMs, since, travelM);
       return frameEvery(nowMs, mode === 'hop' ? 'kick' : 'cut');
+    },
+
+    /** While the ride is held for a question: loads the next country's first view out of sight. */
+    preload(id, heading, nowMs) {
+      if (!shown) return;
+      endBurst();
+      stage.settle();
+      target = null;
+      frames = frames.filter((f) => f.slot !== stage.back);
+      waiting = id;
+      stage.load(stage.back, id, heading, nowMs);
     },
 
     setStyle(nextStyle, nowMs, lengthM) {

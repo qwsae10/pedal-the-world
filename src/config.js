@@ -37,6 +37,9 @@ export const MUSIC_TRACKS = [
   { file: 'easy-lemon.mp3', title: 'Easy Lemon', artist: 'Kevin MacLeod', credit: '"Easy Lemon" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/' },
 ];
 export const FLY_ON_COUNTDOWN_S = 6;         // after an answer, fly to a new country after this long
+export const FLY_ON_PEDAL_M = 40;            // pedalling fills the countdown too: this far would fill it by itself
+export const ARRIVE_LOAD_MS = 900;           // a new country is shown once its picture has had this long to sharpen
+export const ARRIVE_MAX_WAIT_MS = 2500;      // or after this long, whatever happened
 
 // Ride engine
 export const MAX_PLAUSIBLE_SPEED_MPS = 20;   // readings above this are clamped
@@ -47,6 +50,12 @@ export const TURN_OPTION_MIN_SEPARATION_DEG = 25;
 // Dropper
 export const DROP_SEARCH_RADIUS_M = 50000;
 export const DROP_MAX_ATTEMPTS = 12;
+// Most legs start somewhere worth looking at (src/data/places.js), not on a random highway.
+export const DROP_SIGHT_CHANCE = 0.3;        // near a landmark or a famous town
+export const DROP_TOWN_CHANCE = 0.55;        // in some other town; what is left starts anywhere at all
+export const DROP_SIGHT_RADIUS_M = 300;
+export const DROP_TOWN_SPREAD_M = 1200;      // how far from the middle of a town a leg can start
+export const DROP_TOWN_RADIUS_M = 1500;
 
 // Simulator
 export const SIM_DEFAULT_SPEED_MPS = 5.5;    // about 20 km/h

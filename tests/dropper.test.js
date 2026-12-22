@@ -1,6 +1,7 @@
 import { test, assert, assertEqual } from './harness.js';
 import data from '../src/data/countries.js';
 import { createCountryIndex, mulberry32 } from '../src/core/countries.js';
+import { haversineM } from '../src/core/geo.js';
 import { createDropper } from '../src/core/dropper.js';
 
 const countries = createCountryIndex(data);
@@ -30,6 +31,28 @@ test('dropper: returns a pano whose country is the truth', async () => {
     assert(countries.isPlayable(c.code));
   }
   assertEqual(provider.calls[0].radius, 50000);
+});
+
+test('dropper: starts mostly in the towns and sights it is given, close by', async () => {
+  const provider = fakeProvider(() => true);
+  const places = { JP: { towns: [[35.0, 135.7]], sights: [[36.2, 138.0]] } };
+  const d = createDropper({ provider, countries, rng: mulberry32(4), places, config });
+  const exclude = countries.playableCodes.filter((c) => c !== 'JP');
+  for (let i = 0; i < 200; i++) await d.drop({ excludeCodes: exclude });
+  const sight = provider.calls.filter((c) => c.radius === 300);
+  const town = provider.calls.filter((c) => c.radius === 1500);
+  const anywhere = provider.calls.filter((c) => c.radius === 50000);
+  assert(sight.length > 40 && town.length > 80 && anywhere.length > 10, `${sight.length} ${town.length} ${anywhere.length}`);
+  assert(sight.every((c) => c.point.lat === 36.2 && c.point.lng === 138.0));
+  assert(town.every((c) => haversineM(c.point, { lat: 35.0, lng: 135.7 }) <= 1210));
+});
+
+test('dropper: a listed place keeps its country where the rough outlines say sea', async () => {
+  const provider = fakeProvider(() => true);
+  const places = { JP: { towns: [[30.0, 145.0]], sights: [[30.0, 145.0]] } };   // open ocean
+  const d = createDropper({ provider, countries, rng: mulberry32(4), places, config });
+  const exclude = countries.playableCodes.filter((c) => c !== 'JP');
+  for (let i = 0; i < 20; i++) assertEqual((await d.drop({ excludeCodes: exclude })).country.code, 'JP');
 });
 
 test('dropper: respects excludeCodes', async () => {

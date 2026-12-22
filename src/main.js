@@ -3,6 +3,7 @@ import * as config from './config.js';
 import { loadGoogleMaps, createGooglePanoProvider } from './maps/googlePano.js';
 import { createCountryIndex } from './core/countries.js';
 import { createProfileStore } from './core/profiles.js';
+import places from './data/places.js';
 import { createRideLogStore } from './core/rideLog.js';
 import { createApp, createLoadingScreen } from './ui/app.js';
 import { createSound } from './ui/sound.js';
@@ -43,6 +44,7 @@ async function boot() {
     app.ready({
       maps,
       countries,
+      places,
       provider: createGooglePanoProvider(maps),
       profiles,
       rideLogs: createRideLogStore(store),

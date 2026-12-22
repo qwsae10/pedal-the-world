@@ -5,6 +5,7 @@ import { createDropper } from '../core/dropper.js';
 import { createTourGame } from '../core/tourGame.js';
 import { tourConfig } from '../core/settings.js';
 import { recordRide } from '../core/rideRecord.js';
+import { createFlyOn } from '../core/flyOn.js';
 import { createSplitTracker, splitLengthFor } from '../core/splits.js';
 import { createSprintPlanner, SPRINT_DEFAULTS } from '../core/sprint.js';
 import { formatDuration, formatSpeed, speedUnitLabel } from './format.js';
@@ -63,7 +64,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   let multiplier = multipliers.includes(settings.travelMultiplier) ? settings.travelMultiplier : multipliers[0];
   let rideStyle = settings.rideStyle;
   engine.setMultiplier(multiplier);
-  const dropper = createDropper({ provider, countries, rng: Math.random, config });
+  const dropper = createDropper({ provider, countries, rng: Math.random, places: ctx.places, config });
   const game = createTourGame({ dropper, countries, rng: Math.random, rideMinutes, config: rules });
   const splits = createSplitTracker({ splitLengthM: splitLengthFor(units) });
   // What she already has, so the ride can call out a first stamp or a fastest mile as it happens.
@@ -382,6 +383,14 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       const drop = await game.startLeg();
       if (destroyed || !drop) return;
       startAt(drop.pano);
+      // Keep the ride held until there is a picture to ride into.
+      pauseEngine();
+      while (!streetView.isSharp()) {
+        await new Promise((r) => { setTimeout(r, 50); });
+        if (destroyed) return;
+      }
+      if (tour.phase !== 'riding') { busy = false; return; }   // the ride ended meanwhile
+      resumeEngine();
       log.rolling(performance.now());
       note('road', { wait: secondsSince(waitFrom), country: drop.country.code, pano: drop.pano.id });
       busyLayer.hide();
@@ -408,13 +417,17 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   }
   function startCountdown() {
     stopCountdown();
-    let left = config.FLY_ON_COUNTDOWN_S || 0;
-    if (!(left > 0)) return;
-    overlay.setCountdown(left);
-    countdownTimer = setInterval(() => {
-      left--;
-      if (left <= 0) { stopCountdown(); game.flyOn(); } else overlay.setCountdown(left);
-    }, 1000);
+    if (!(config.FLY_ON_COUNTDOWN_S > 0)) return;
+    const flyOn = createFlyOn({ countdownS: config.FLY_ON_COUNTDOWN_S, pedalM: config.FLY_ON_PEDAL_M });
+    let last = performance.now();
+    const step = () => {
+      const now = performance.now();
+      const f = flyOn.tick(now - last, now - latestSpeedAt < STALE_SPEED_MS ? latestSpeed : 0);
+      last = now;
+      if (f.done) { stopCountdown(); game.flyOn(); } else overlay.setCountdown(f.secondsLeft, f.frac);
+    };
+    step();
+    countdownTimer = setInterval(step, 100);
   }
 
   function finishRide(st) {
@@ -464,6 +477,8 @@ export function createRideScreen(ctx, rideMinutes, nav) {
         phaseAt = performance.now();
         pauseEngine();
         overlay.showQuestion(st);
+        // Find the next country and load its picture out of sight, ready for when she flies.
+        game.prepareLeg().then((pano) => { if (pano && !destroyed && (tour.phase === 'question' || tour.phase === 'reveal')) streetView.preload(pano); });
       } else if (st.phase === 'reveal') {
         note('answer', { right: st.correct, was: st.answer.code, said: st.guess.code, think: secondsSince(phaseAt), points: st.lastPoints });
         phaseAt = performance.now();

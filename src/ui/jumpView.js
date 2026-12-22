@@ -83,6 +83,10 @@ export function createJumpView(maps, container, { style = 'cut', onProgress = ()
       planner.onState(state, latestAt, { snap: !!snap });
     },
     setPaused(p) { paused = !!p; },
+    /** Loads the next country's first view out of sight, while the ride is held for a question. */
+    preload(id, heading) { if (!destroyed) planner.preload(id, heading, performance.now()); },
+    /** True once the picture on screen has had time to load and sharpen. */
+    isSharp: () => stage.sharp(stage.front, performance.now()),
     /** Switches between the jump styles in place. lengthM (optional) overrides the distance between views. */
     setStyle(id, lengthM) {
       if (destroyed) return;

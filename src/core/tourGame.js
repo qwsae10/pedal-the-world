@@ -43,6 +43,7 @@ export function createTourGame({ dropper, countries, rng, rideMinutes = 0, confi
   let dropOrder = [];          // wrong choices in the order they fall away
   let legBaseM = 0;
   let starting = false;
+  let next = null;             // the next place, being found or already found
 
   let phase = 'travelling';
   let legIndex = -1;
@@ -78,6 +79,18 @@ export function createTourGame({ dropper, countries, rng, rideMinutes = 0, confi
   function pointsNow() {
     const raw = cfg.POINTS_BASE + cfg.POINTS_PER_EXTRA_CHOICE * (choicesLeft() - choicesEnd);
     return Math.round(raw * multiplierFor(streak + 1));
+  }
+
+  /** Finds the next place once, however many times it is asked for. */
+  function findNext() {
+    if (!next) {
+      // Once nearly every country has been used, start the list again.
+      if (used.length >= countries.playableCodes.length - 1) used = used.slice(-1);
+      const p = dropper.drop({ excludeCodes: used });
+      next = p;
+      p.catch(() => { if (next === p) next = null; });   // a failed search is tried again
+    }
+    return next;
   }
 
   /** @returns {TourState} */
@@ -120,14 +133,23 @@ export function createTourGame({ dropper, countries, rng, rideMinutes = 0, confi
       return () => listeners.delete(listener);
     },
 
+    /**
+     * Looks for the next place ahead of time, while a question or its answer is
+     * up. Resolves with its panorama so the picture can load out of sight, or
+     * null when there is no next place or none was found (startLeg tries again).
+     */
+    async prepareLeg() {
+      if ((phase !== 'question' && phase !== 'reveal') || timeUp()) return null;
+      try { return (await findNext()).pano; } catch (e) { return null; }
+    },
+
     /** Finds the next place. Resolves with the drop, or null if the ride ended meanwhile. */
     async startLeg() {
       if (phase !== 'travelling' || starting) throw new Error('Cannot start a leg now');
       starting = true;
       try {
-        // Once nearly every country has been used, start the list again.
-        if (used.length >= countries.playableCodes.length - 1) used = used.slice(-1);
-        const d = await dropper.drop({ excludeCodes: used });
+        const d = await findNext();
+        next = null;
         if (phase !== 'travelling') return null;
         drop = d;
         used.push(d.country.code);
