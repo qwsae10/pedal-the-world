@@ -218,3 +218,29 @@ test('jump: staying on the road after a preload never shows the next country', (
     }
   }
 });
+
+/** What RideEngine.lookAhead answers on the rider's road: p0, p1, ... 10 m apart. */
+const roadAhead = async (toTravelM) => ({ id: `p${Math.floor(toTravelM / 10 + 1e-9)}`, heading: 90 });
+const settle = () => new Promise((r) => { Promise.resolve().then(() => Promise.resolve()).then(r); });
+
+test('jump: leap loads the next view a whole leap early when it can look ahead', async () => {
+  const stage = fakeStage();
+  const r = rider(createJumpPlanner({ stage, style: 'leap', config: CONFIG, lookAhead: roadAhead }));
+  r.ride(100);
+  await settle();
+  assertEqual(stage.log, ['load 0 p0', 'load 1 p6']);
+  r.ride(5800);
+  assertEqual(stage.onScreen(), 'p0');
+  r.ride(300);
+  assertEqual(stage.log.slice(2), ['whoosh p6'], 'the view loaded early is the one shown');
+});
+
+test('jump: leap uses where she is when the road went another way', async () => {
+  const stage = fakeStage();
+  const r = rider(createJumpPlanner({ stage, style: 'leap', config: CONFIG, lookAhead: async () => ({ id: 'elsewhere', heading: 0 }) }));
+  r.ride(100);
+  await settle();
+  r.ride(9000);
+  assert(!stage.log.includes('whoosh elsewhere'));
+  assert(/^p\d+$/.test(stage.onScreen()) && stage.onScreen() !== 'p0', stage.onScreen());
+});

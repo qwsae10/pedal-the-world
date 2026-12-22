@@ -39,7 +39,7 @@ export const MUSIC_TRACKS = [
 export const FLY_ON_COUNTDOWN_S = 6;         // after an answer, fly to a new country after this long
 export const FLY_ON_PEDAL_M = 40;            // pedalling fills the countdown too: this far would fill it by itself
 export const ARRIVE_LOAD_MS = 900;           // a new country is shown once its picture has had this long to sharpen
-export const ARRIVE_MAX_WAIT_MS = 2500;      // or after this long, whatever happened
+export const VIEW_MAX_WAIT_MS = 6000;         // a view that has not finished loading after this long is shown as it is
 
 // Ride engine
 export const MAX_PLAUSIBLE_SPEED_MPS = 20;   // readings above this are clamped

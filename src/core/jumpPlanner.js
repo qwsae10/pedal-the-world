@@ -29,11 +29,14 @@ export const styleHasBar = (style) => style === 'leap' || style === 'lapse';
  * @param {PanoStage} deps.stage
  * @param {string} [deps.style]  'cut' | 'hop' | 'leap' | 'lapse'
  * @param {object} [deps.config] overrides for the constants in src/config.js
+ * @param {(toTravelM: number) => Promise<{id: string, heading: number}|null>} [deps.lookAhead]
+ *   where the ride will be by then (RideEngine.lookAhead). With it, Leap loads the next view
+ *   as soon as the last one is up, which a slow screen needs.
  * @param {(how: 'cut'|'kick'|'whoosh'|'burst') => void} [deps.onArrive]  a new view is on screen
  * @param {(on: boolean) => void} [deps.onBurst]  a time-lapse burst started or ended
  * @returns {JumpPlanner}
  */
-export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive = () => {}, onBurst = () => {} }) {
+export function createJumpPlanner({ stage, style = 'cut', config = {}, lookAhead = null, onArrive = () => {}, onBurst = () => {} }) {
   const cfg = {
     LEAP_LENGTH_M: defaults.LEAP_LENGTH_M,
     LAPSE_LENGTH_M: defaults.LAPSE_LENGTH_M,
@@ -53,6 +56,11 @@ export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive 
   let trail = [];              // panoramas the engine has reached since `shown`
   let frames = [];             // time-lapse: [{slot, entry}] loaded and waiting, in ride order
   let waiting = null;          // id of the next country's first view, loading in the back slot during a question
+  let ahead = null;            // Leap: {id, heading} the next view, worked out in advance and loading in the back slot
+  let asked = 0;               // counts look-aheads, so an old answer is ignored
+  let asking = false;          // one is wanted or on its way, or has been answered, for this view
+  let turnKey = null;          // the turn she has picked, which changes the road ahead
+  let latestNow = 0;           // time of the latest frame or state
   let marks = 0;               // time-lapse: how many of this charge's frame points have passed
 
   const roadHeading = (s) => (typeof s.nextHeading === 'number' ? s.nextHeading : s.heading);
@@ -67,12 +75,30 @@ export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive 
     onBurst(false);
   }
 
+  function forgetAhead() {
+    ahead = null;
+    asking = false;
+    asked++;
+  }
+
+  /** Leap: works out the next view and starts loading it, a whole leap early. */
+  function loadAhead() {
+    asking = true;
+    const n = ++asked;
+    lookAhead(shown.travelM + cfg.LEAP_LENGTH_M).then((next) => {
+      if (n !== asked || !next || target || waiting || stage.busy || mode !== 'leap' || next.id === shown.id) return;
+      ahead = next;
+      stage.load(stage.back, next.id, next.heading, latestNow);
+    }, () => {});
+  }
+
   /** Puts the engine's current panorama on screen straight away. */
   function showHere(state, now) {
     endBurst();
     stage.settle();
     if (waiting === state.pano.id && stage.idOf(stage.back) === waiting) stage.swap();   // loaded out of sight already
     waiting = null;
+    forgetAhead();
     stage.load(stage.front, state.pano.id, roadHeading(state), now);
     stage.setScale(1);
     shown = { id: state.pano.id, travelM: arrivedAt(state) };
@@ -86,6 +112,7 @@ export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive 
   function arrive(how, legStartM) {
     const t = target;
     target = null;
+    forgetAhead();
     shown = { id: t.id, travelM: typeof legStartM === 'number' ? legStartM : t.travelM };
     trail = trail.slice(trail.indexOf(t) + 1);
     if (how === 'whoosh') stage.whoosh();
@@ -110,7 +137,14 @@ export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive 
   function frameLeap(now, since, travelM) {
     const lengthM = cfg.LEAP_LENGTH_M;
     const tip = tipOf();
-    if (!target && !stage.busy && tip && since >= lengthM - leadM()) {
+    if (lookAhead && !asking && !target && !stage.busy) loadAhead();
+    if (!target && ahead) {
+      // She is riding towards the view worked out in advance. If she has not come to it soon
+      // after the flag, the road went another way: load where she is instead.
+      if (since >= lengthM) target = trail.find((t) => t.id === ahead.id) || null;
+      if (!target && since >= lengthM * 1.15) ahead = null;
+    }
+    if (!target && !ahead && !stage.busy && tip && since >= lengthM - leadM()) {
       target = tip;
       stage.load(stage.back, tip.id, tip.heading, now);
     }
@@ -181,17 +215,25 @@ export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive 
 
   return {
     onState(state, nowMs, { snap = false } = {}) {
+      latestNow = nowMs;
       if (snap || !shown) { latest = state; showHere(state, nowMs); return; }
-      waiting = null;   // she is riding this road again, so the back slot is needed for it
+      if (waiting) { waiting = null; forgetAhead(); }   // she is riding this road again, so the back slot is needed for it
       const last = trail.length ? trail[trail.length - 1].id : shown.id;
       if (state.moved && state.pano.id !== last) {
         trail.push({ id: state.pano.id, heading: roadHeading(state), travelM: arrivedAt(state) });
         if (trail.length > 300) trail.shift();
       }
+      const turn = state.chosenTurnId || null;
+      if (turn !== turnKey) {
+        // A new turn picked: the view worked out in advance may be down the wrong road.
+        if (turn && !target) forgetAhead();
+        turnKey = turn;
+      }
       latest = state;
     },
 
     frame(nowMs, travelM) {
+      latestNow = nowMs;
       if (!latest || !shown) return null;
       const since = Math.max(0, travelM - shown.travelM);
       if (waiting) return styleHasBar(mode) ? { frac: Math.min(1, since / cfg[mode === 'lapse' ? 'LAPSE_LENGTH_M' : 'LEAP_LENGTH_M']) } : null;
@@ -205,6 +247,7 @@ export function createJumpPlanner({ stage, style = 'cut', config = {}, onArrive 
       if (!shown) return;
       endBurst();
       stage.settle();
+      forgetAhead();
       target = null;
       frames = frames.filter((f) => f.slot !== stage.back);
       waiting = id;

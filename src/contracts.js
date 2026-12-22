@@ -83,6 +83,8 @@
  *   Feed a speed reading with its timestamp. Integrates distance and advances
  *   through panoramas when enough distance has accumulated.
  * @property {(panoId: string) => void} chooseTurn
+ * @property {(toTravelM: number) => Promise<{id: string, heading: number}|null>} lookAhead
+ *   The panorama the ride will be at once travelM gets there, if she takes no other turn.
  * @property {(listener: (state: RideState) => void) => (() => void)} onState
  * @property {() => RideState|null} getState
  * @property {() => void} pause

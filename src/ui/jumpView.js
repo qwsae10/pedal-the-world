@@ -16,9 +16,10 @@ const WHOOSH_STREAKS_MS = 320;
  * @param {(info: {frac: number, pedalledM: number, moving: boolean}|null) => void} [opts.onProgress]
  *   Called every animation frame. null = this style has no next view to count to.
  *   The object is reused between calls.
+ * @param {(toTravelM: number) => Promise<{id: string, heading: number}|null>} [opts.lookAhead]  RideEngine.lookAhead
  * @param {() => void} [opts.onArrive]  the rider reached the flag and a new view is in
  */
-export function createJumpView(maps, container, { style = 'cut', onProgress = () => {}, onArrive = () => {} } = {}) {
+export function createJumpView(maps, container, { style = 'cut', onProgress = () => {}, onArrive = () => {}, lookAhead = null } = {}) {
   const stage = createPanoStage(maps, container);
   // Speed streaks over the picture for the whoosh and the time-lapse burst.
   const streaks = document.createElement('div');
@@ -31,6 +32,7 @@ export function createJumpView(maps, container, { style = 'cut', onProgress = ()
   const planner = createJumpPlanner({
     stage,
     style,
+    lookAhead,
     onArrive(how) {
       if (how === 'whoosh') {
         setStreaks(true);

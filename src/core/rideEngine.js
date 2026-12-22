@@ -85,8 +85,11 @@ export function createRideEngine({ provider, config = {} }) {
     return p;
   }
 
-  /** Works out the options and the link to take at the current pano. */
-  function plan() {
+  /** The options and the link to take at the current pano. */
+  const plan = () => planAt({ pano, heading, prevId, chosenTurnId, failed });
+
+  /** The same for any place on the road, so the way ahead can be worked out too. */
+  function planAt({ pano, heading, prevId, chosenTurnId, failed }) {
     const links = (pano.links || []).filter((l) => !failed.has(l.id));
     const nonBack = links.filter((l) => l.id !== prevId);
     const back = links.find((l) => l.id === prevId) || null;
@@ -255,6 +258,38 @@ export function createRideEngine({ provider, config = {} }) {
       chosenTurnId = panoId;
       emit(false);
       prefetch();
+    },
+
+    /**
+     * Where the ride will be once it has travelled to toTravelM (same scale as
+     * travelM), if she takes no other turn: the last panorama reached by then
+     * and the way the road goes from it. null if nothing new is reached.
+     */
+    async lookAhead(toTravelM) {
+      if (!began) return null;
+      const myGen = gen;
+      const at = { pano, heading, prevId, chosenTurnId, failed: new Set(failed) };
+      let left = toTravelM - (travelM - pending);
+      let reached = null;
+      for (let moves = 0; moves < 60 && left > 0; moves++) {
+        const { pick } = planAt(at);
+        if (!pick) break;
+        const target = await loadPano(pick.id);
+        if (myGen !== gen) return null;
+        if (!target) { at.failed.add(pick.id); continue; }
+        const step = haversineM(at.pano, target);
+        if (left + 1e-6 < step) break;
+        left -= step;
+        at.heading = step > 0.01 ? bearingDeg(at.pano, target) : normalizeDeg(pick.heading);
+        at.prevId = at.pano.id;
+        at.pano = target;
+        at.chosenTurnId = null;
+        at.failed = new Set();
+        reached = target;
+      }
+      if (!reached) return null;
+      const { pick } = planAt(at);
+      return { id: reached.id, heading: pick ? normalizeDeg(pick.heading) : at.heading };
     },
 
     setMultiplier(x) {

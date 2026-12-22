@@ -53,6 +53,7 @@ src/ui/rideView.js          the picture during a ride, in the chosen ride style
 src/ui/streetView.js        Glide's view (applies the glide planner)
 src/ui/jumpView.js          the jump styles' view (applies the jump planner)
 src/ui/panoStage.js         stacked Google panoramas with hidden loading
+src/ui/tileWatch.js           tells when a panorama's picture has finished arriving
 src/ui/roadBar.js           the road bar: progress to the next view (Leap, Time-lapse)
 src/ui/home.js              main menu: Start riding, passport, records, and a gear for the rest
 src/ui/settingsScreen.js    settings, drawn from src/core/settings.js

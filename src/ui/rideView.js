@@ -13,9 +13,10 @@ const kindOf = (style) => (style === 'glide' ? 'glide' : 'jump');
  * @param {Object} [opts]
  * @param {(info: {frac: number, pedalledM: number, moving: boolean}|null) => void} [opts.onProgress]
  *   Progress to the next view, every frame; null when the style has none.
+ * @param {(toTravelM: number) => Promise<{id: string, heading: number}|null>} [opts.lookAhead]  RideEngine.lookAhead
  * @param {() => void} [opts.onArrive]  the rider reached the flag
  */
-export function createRideView(maps, container, style, { onProgress = () => {}, onArrive = () => {} } = {}) {
+export function createRideView(maps, container, style, { onProgress = () => {}, onArrive = () => {}, lookAhead = null } = {}) {
   let kind = null;
   let view = null;
   let last = null;
@@ -36,7 +37,7 @@ export function createRideView(maps, container, style, { onProgress = () => {}, 
       };
       onProgress(null);
     } else {
-      view = createJumpView(maps, container, { style, onProgress, onArrive });
+      view = createJumpView(maps, container, { style, onProgress, onArrive, lookAhead });
     }
   }
   build();

@@ -101,6 +101,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   let frameShown = false;
   let framePct = -1;
   const streetView = createRideView(maps, panoEl, rideStyle, {
+    lookAhead: (toTravelM) => engine.lookAhead(toTravelM),
     onProgress(info) {
       const on = !!info;
       if (on !== frameShown) { frameShown = on; frameBar.hidden = !on; }
