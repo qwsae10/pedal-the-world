@@ -8,6 +8,7 @@ export function flagOf(code) {
   if (!/^[A-Z]{2}$/.test(code || '')) return '';
   return String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
+const RATINGS = [['fun', '😀 Fun'], ['ok', '😐 OK'], ['dull', '🥱 Dull']];
 export const points = (n) => Math.round(n).toLocaleString('en-US');
 
 /**
@@ -18,9 +19,10 @@ export const points = (n) => Math.round(n).toLocaleString('en-US');
  * @param {() => void} o.onStay       keep riding this road
  * @param {() => void} o.onHome
  * @param {() => void} o.onRideAgain
+ * @param {(fun: string) => void} [o.onRate]  her one-tap verdict on the ride
  * @param {{el: HTMLElement, show: (answer: object, guess: object) => void}} [o.map]  world map for the answer
  */
-export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRideAgain, map = null }) {
+export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRideAgain, onRate = () => {}, map = null }) {
   const panel = el('div', { class: 'panel guess-panel' });
   const root = el('div', { class: 'overlay overlay-dim', hidden: true }, panel);
   let flyBtn = null;
@@ -45,6 +47,20 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
       }, el('span', { class: 'option-flag', 'aria-hidden': 'true' }, flagOf(c.code)), mark + c.name));
     }
     return grid;
+  }
+
+  /** One tap to say how the ride was. Changing her mind is fine: the last tap counts. */
+  function rateRow() {
+    const row = el('div', { class: 'rate-row', role: 'group', 'aria-label': 'How was that ride?' }, el('span', { class: 'rate-ask' }, 'How was that ride?'));
+    const buttons = RATINGS.map(([id, label]) => el('button', {
+      type: 'button', class: 'btn rate-btn', 'aria-pressed': 'false',
+      onclick: (e) => {
+        for (const b of buttons) { const on = b === e.currentTarget; b.classList.toggle('is-chosen', on); b.setAttribute('aria-pressed', String(on)); }
+        onRate(id);
+      },
+    }, label));
+    row.append(...buttons);
+    return row;
   }
 
   return {
@@ -143,6 +159,7 @@ export function createTourOverlay({ units, onPick, onFly, onStay, onHome, onRide
           `${units === 'mi' ? 'Miles' : 'Kilometres'}: ${splits.map((s) => formatDuration(s.ms)).join(' · ')}`),
         state.bonusPoints > 0 && el('p', { class: 'muted-line' }, `${points(state.bonusPoints)} bonus points from sprints`),
         !news && el('p', { class: 'muted-line' }, 'Too short to count as a ride this time.'),
+        state.pedalledM > 0 && rateRow(),
         rows.length > 0 && el('ul', { class: 'result-list' }, rows),
         el('div', { class: 'btn-row' }, again, button('Home', onHome)),
       ]);
