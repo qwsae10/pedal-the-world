@@ -212,13 +212,40 @@ test('failed target pano falls back to the next best link', async () => {
   assert(id === 'r0' || id === 'l0', 'fell back to a branch, got ' + id);
 });
 
-test('rejected getPano is treated like a failure', async () => {
-  const c = setup(fork(), { rejectIds: ['p3'] });
-  await startRide(c, 'p1', 0);
-  await c.engine.tick(10, 1000);
-  await c.engine.tick(10, 2000);
-  const id = c.engine.getState().pano.id;
-  assert(id === 'r0' || id === 'l0', 'fell back, got ' + id);
+test('ride: a lost connection holds the ride where it is, then carries on', async () => {
+  const c = setup(straightRoad(12, 10, 0), { rejectIds: ['p1'] });
+  await startRide(c, 'p0', 0);
+  for (let t = 1000; t <= 20000; t += 500) await c.engine.tick(10, t);
+  let s = c.engine.getState();
+  assertEqual([s.pano.id, s.offline, s.nextPanoId], ['p0', true, 'p1'], 'still the same road ahead');
+  assertEqual(s.distanceM, 200, 'her distance still counts');
+  assert(s.pendingM <= 70, 'no huge leap saved up');
+  c.provider.reject.clear();
+  for (let t = 20500; t <= 23000; t += 500) await c.engine.tick(10, t);
+  s = c.engine.getState();
+  assert(s.pano.id !== 'p0' && s.offline === false, `moving again: ${s.pano.id}`);
+});
+
+test('ride: it heads for road not seen yet rather than going round in circles', async () => {
+  // A roundabout of 8 panoramas with one road off it, which bends away more than the circle does.
+  const at = (i) => ({ lat: 0.0003 * Math.sin((i * Math.PI) / 4), lng: 0.0003 * Math.cos((i * Math.PI) / 4) });
+  const ring = Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, ...at(i), links: [
+    { id: `c${(i + 1) % 8}`, heading: (((337.5 - i * 45) % 360) + 360) % 360 },
+    { id: `c${(i + 7) % 8}`, heading: (((202.5 - i * 45) % 360) + 360) % 360 }] }));
+  const out = straightRoad(20, 30, 90, { lat: 0, lng: 0.0006 }, 'out');
+  ring[0].links.push({ id: 'out0', heading: 60 });
+  const c = setup([...ring, ...out]);
+  await startRide(c, 'c1', 292.5);
+  const seen = [];
+  for (let t = 1000; t < 90000; t += 1000) { await c.engine.tick(10, t); seen.push(c.engine.getState().pano.id); }
+  assert(seen.some((id) => id.startsWith('out')), `went round and round: ${[...new Set(seen)]}`);
+});
+
+test('ride: says how long it is since there was anything new', async () => {
+  const c = setup(straightRoad(3, 10, 0));
+  await startRide(c, 'p0', 0);
+  for (let t = 1000; t <= 30000; t += 1000) await c.engine.tick(10, t);
+  assert(c.engine.getState().sinceNewM > 250, `${c.engine.getState().sinceNewM}`);
 });
 
 test('all targets failing: stays put, distance still counts, pending held at 0', async () => {

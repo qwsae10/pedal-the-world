@@ -34,7 +34,7 @@ const styleById = (id) => STYLES.find((s) => s.id === id) || STYLES[0];
 
 // ---- DOM ----
 const stageEl = el('div', { class: 'pano' });
-const hud = createHud(config.UNITS);
+const hud = createHud(config.UNITS, { showDistance: true });
 const caption = el('div', { class: 'panel caption' });
 const stylesEl = el('div', { class: 'styles', role: 'group', 'aria-label': 'Ride style' });
 const toolsEl = el('div', { class: 'tools' });
@@ -119,11 +119,11 @@ function renderControls() {
 let dropper = null;
 async function randomDrop() {
   if (!dropper) {
-    const [{ createCountryIndex }, { createDropper }, res] = await Promise.all([
-      import('../src/core/countries.js'), import('../src/core/dropper.js'), fetch('../src/data/countries.json'),
+    const [{ createCountryIndex }, { createDropper }, { default: places }, res] = await Promise.all([
+      import('../src/core/countries.js'), import('../src/core/dropper.js'), import('../src/data/places.js'), fetch('../src/data/countries.json'),
     ]);
     if (!res.ok) throw new Error('Could not load the country data.');
-    dropper = createDropper({ provider, countries: createCountryIndex(await res.json()), rng: Math.random, config });
+    dropper = createDropper({ provider, countries: createCountryIndex(await res.json()), places, rng: Math.random });
   }
   return (await dropper.drop()).pano;
 }

@@ -1,6 +1,16 @@
 # Music
 
-Downloaded 29 November 2026. Files are unchanged from their sources.
+## What the game plays: `tunes/`
+
+Six original tunes written for this game in December 2026 by
+`tools/make_music.py`, which holds every chord and note. They are played with
+the FluidR3 GM sound font (Frank Wen, MIT licence), so no credit has to be shown.
+All six are matched to the same loudness (-18 LUFS with every layer playing).
+
+## The first tracks, no longer played
+
+These stay until they have been compared with the new ones. Downloaded
+29 November 2026; files are unchanged from their sources.
 
 | File | Title | Artist | Licence | Source |
 |---|---|---|---|---|
@@ -10,9 +20,8 @@ Downloaded 29 November 2026. Files are unchanged from their sources.
 | `bossa-antigua.mp3` | Bossa Antigua | Kevin MacLeod | CC BY 4.0 | https://incompetech.com |
 | `easy-lemon.mp3` | Easy Lemon | Kevin MacLeod | CC BY 4.0 | https://incompetech.com |
 
-The CC BY 4.0 tracks must be credited wherever the app is used. The credit
-lines are in `MUSIC_TRACKS` in `src/config.js` and are shown in Settings under
-"Music credits". Credit wording, from incompetech.com:
+The CC BY 4.0 tracks must be credited in the app if they are ever played again.
+Credit wording, from incompetech.com:
 
     "<Title>" Kevin MacLeod (incompetech.com)
     Licensed under Creative Commons: By Attribution 4.0

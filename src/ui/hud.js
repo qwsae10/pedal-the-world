@@ -1,19 +1,18 @@
-// Speed, distance and time, always visible during a ride.
+// The numbers during a ride: speed, big, and the time. Everything else waits for the end.
 import { el } from './dom.js';
 import { formatSpeed, formatDistance, formatDuration, speedUnitLabel, distanceUnitLabel } from './format.js';
 
-/** @param {string} units @param {{timeLabel?: string}} [opts] */
-export function createHud(units, { timeLabel = 'Time' } = {}) {
+/** @param {string} units @param {{timeLabel?: string, showDistance?: boolean}} [opts] */
+export function createHud(units, { timeLabel = 'Time', showDistance = false } = {}) {
   const tile = (label, unit, cls) => {
     const value = el('span', { class: 'hud-value' }, '0');
-    const unitEl = el('span', { class: 'hud-unit' }, unit);
-    return { root: el('div', { class: `hud-tile ${cls}` }, el('span', { class: 'hud-label' }, label), el('div', { class: 'hud-row' }, value, unitEl)), value };
+    return { root: el('div', { class: `hud-tile ${cls}` }, el('div', { class: 'hud-row' }, value, unit && el('span', { class: 'hud-unit' }, unit)), el('span', { class: 'hud-label' }, label)), value, text: '0' };
   };
   const speed = tile('Speed', speedUnitLabel(units), 'hud-main');
   const distance = tile('Distance', distanceUnitLabel(units), 'hud-minor');
   const time = tile(timeLabel, '', 'hud-minor');
-  time.value.textContent = '0:00';
-  const root = el('div', { class: 'panel hud', role: 'group', 'aria-label': 'Ride numbers' }, speed.root, el('div', { class: 'hud-side' }, distance.root, time.root));
+  const root = el('div', { class: 'panel hud', role: 'group', 'aria-label': 'Ride numbers' }, speed.root,
+    el('div', { class: 'hud-side' }, showDistance && distance.root, time.root));
   const set = (t, text) => { if (t.text !== text) { t.text = text; t.value.textContent = text; } };
 
   return {

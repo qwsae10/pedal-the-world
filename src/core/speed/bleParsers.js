@@ -249,6 +249,11 @@ export function createSpeedEstimator(opts = {}) {
   const wheelCircumferenceM = positive(opts.wheelCircumferenceM, 2.1);
   const metresPerCrankRev = positive(opts.metresPerCrankRev, 5.5);
   const staleMs = positive(opts.staleMs, 2500);
+  // Slow pedalling leaves seconds between turns: at 20 a minute, three. So a
+  // channel is only quiet once a turn is well overdue at the pace she was going.
+  const STALE_MOST_MS = Math.max(staleMs, 4500);
+  const quietAfterMs = (ch) => (ch.revsPerS > 0
+    ? Math.min(STALE_MOST_MS, Math.max(staleMs, 1600 / ch.revsPerS + 1000)) : staleMs);
 
   // One CSC channel (wheel or crank): the last counters and the last good rate.
   const makeChannel = (revWrap) => ({
@@ -274,7 +279,7 @@ export function createSpeedEstimator(opts = {}) {
    */
   function feedChannel(ch, revs, ticks, nowMs, metresPerRev, ticksPerS = TICKS_PER_S) {
     const hadBaseline = ch.revs !== null;
-    const quietTooLong = ch.eventMs === null || nowMs - ch.eventMs > staleMs;
+    const quietTooLong = ch.eventMs === null || nowMs - ch.eventMs > STALE_MOST_MS;
     const dRevs = hadBaseline ? (revs - ch.revs + ch.revWrap) % ch.revWrap : 0;
     const dTicks = hadBaseline ? (ticks - ch.ticks + TIME_WRAP) % TIME_WRAP : 0;
     ch.packetMs = nowMs;
@@ -298,9 +303,9 @@ export function createSpeedEstimator(opts = {}) {
 
   const fresh = (ms, nowMs) => ms !== null && nowMs - ms <= staleMs;
 
-  /** Rate of a CSC channel now: 0 once no new revolution for staleMs. */
+  /** Rate of a CSC channel now: 0 once the next revolution is well overdue. */
   function channelRate(ch, nowMs) {
-    if (!fresh(ch.eventMs, nowMs) || ch.revsPerS === null) return 0;
+    if (ch.revsPerS === null || ch.eventMs === null || nowMs - ch.eventMs > quietAfterMs(ch)) return 0;
     return ch.revsPerS;
   }
 

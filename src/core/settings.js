@@ -28,7 +28,6 @@ function speedLabel(mps, units) {
  * @property {*} default
  * @property {(units: string) => Array<{value: *, label: string}>} options
  * @property {boolean} [advanced]  tucked away under "More settings": most riders never need it
- * @property {boolean} [soon]      saved and checked, but not shown yet: the feature is not on screen
  */
 
 /** @type {SettingDef[]} */
@@ -44,12 +43,12 @@ export const SETTINGS = [
   },
   {
     key: 'travelMultiplier', advanced: true, group: 'General', label: 'Scenery speed', default: config.DEFAULT_TRAVEL_MULTIPLIER,
-    text: 'How much faster the road goes by than she pedals. It does not change the score.',
+    text: 'How much faster the road goes by than you pedal. It does not change the score.',
     options: () => plain(config.TRAVEL_MULTIPLIERS, (v) => `×${v}`),
   },
   { key: 'sound', group: 'General', label: 'Sound effects', default: true, options: () => onOff },
   {
-    key: 'music', group: 'General', label: 'Music', default: 0.5, soon: config.MUSIC_TRACKS.length === 0,
+    key: 'music', group: 'General', label: 'Music', default: 0.5,
     options: () => [{ value: 0, label: 'Off' }, { value: 0.25, label: 'Quiet' }, { value: 0.5, label: 'Medium' }, { value: 0.8, label: 'Loud' }],
   },
 
@@ -59,25 +58,16 @@ export const SETTINGS = [
     options: () => plain(config.RIDE_LENGTHS_MIN, (v) => (v > 0 ? `${v} min` : 'No limit')),
   },
   {
+    key: 'questions', group: 'Difficulty', label: 'Questions', default: 'auto',
+    text: 'Adjusting means they get harder as you get them right.',
+    options: () => [
+      { value: 'auto', label: 'Adjust to me' }, { value: 'easy', label: 'Easy' }, { value: 'medium', label: 'Medium' }, { value: 'hard', label: 'Hard' },
+    ],
+  },
+  {
     key: 'legLengthM', advanced: true, group: 'Difficulty', label: 'Distance to each question', default: config.LEG_LENGTH_M,
     text: 'Shorter means more questions and less pedalling for each.',
     options: (units) => plain([160, 320, 480, 800], (v) => distanceLabel(v, units)),
-  },
-  {
-    key: 'choicesStart', advanced: true, group: 'Difficulty', label: 'Choices at the start', default: config.CHOICES_START,
-    text: 'More choices are worth more points to anyone who answers early.',
-    options: () => plain([3, 4, 5, 6]),
-  },
-  {
-    key: 'choicesEnd', advanced: true, group: 'Difficulty', label: 'Choices at the flag', default: config.CHOICES_END,
-    text: 'How many are left when she reaches the question.',
-    options: () => plain([2, 3, 4]),
-  },
-  {
-    key: 'optionDifficulty', advanced: true, group: 'Difficulty', label: 'Wrong answers are', default: 'normal',
-    options: () => [
-      { value: 'easy', label: 'Far apart' }, { value: 'normal', label: 'Mixed' }, { value: 'hard', label: 'Neighbours' },
-    ],
   },
   {
     key: 'sprints', advanced: true, group: 'Difficulty', label: 'Sprint zones', default: false,
@@ -131,17 +121,8 @@ export function cleanSettings(saved) {
   for (const d of SETTINGS) {
     if (isValidSetting(d.key, saved[d.key], units)) out[d.key] = saved[d.key];
   }
-  // A question cannot start with fewer choices than it ends with.
-  if (out.choicesStart < out.choicesEnd) out.choicesStart = out.choicesEnd;
+  // Before "Questions" there was a setting for how alike the wrong answers were.
+  if (saved.questions === undefined && ['easy', 'hard'].includes(saved.optionDifficulty)) out.questions = saved.optionDifficulty;
   return out;
 }
 
-/** The settings that are game rules, in the shape src/core/tourGame.js takes as config. */
-export function tourConfig(settings) {
-  return {
-    LEG_LENGTH_M: settings.legLengthM,
-    CHOICES_START: Math.max(settings.choicesStart, settings.choicesEnd),
-    CHOICES_END: settings.choicesEnd,
-    OPTION_DIFFICULTY: settings.optionDifficulty,
-  };
-}

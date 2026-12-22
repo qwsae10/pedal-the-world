@@ -2,9 +2,9 @@
 import { el, button, clear } from './dom.js';
 
 const CARDS = [
-  { icon: '🚴', title: 'Pedal to ride', text: 'You are dropped on a road somewhere in the world. The little rider along the bottom shows how far it is to the next question.' },
-  { icon: '🌍', title: 'Guess the country', text: 'Wrong answers drop away as you pedal, so the question gets easier. Think you know already? Tap "I know it!" for more points.' },
-  { icon: '✈️', title: 'Fly on, or stay a while', text: 'After each answer you fly to a new country. Like the road you are on? Tap "Stay here". Every pedal stroke scores.' },
+  { icon: '🌍', title: 'You could be anywhere', text: 'You land on a road somewhere in the world. Pedal, look around, and work out which country it is.' },
+  { icon: '💡', title: 'Pedal for clues', text: 'Every light bulb you ride past gives you a clue. At the flag, pick your country. Know it already? Tap "I know it!" for more points.' },
+  { icon: '📮', title: 'Collect the world', text: 'Every country you get right goes in your passport. Then you fly on to the next one.' },
 ];
 
 /** @param {() => void} onDone  called when she has been through the cards */

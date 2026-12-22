@@ -4,7 +4,7 @@ import { el, button } from './dom.js';
 import { icon } from './icons.js';
 import { AVATARS } from '../core/profiles.js';
 import { topScore } from '../core/rideRecord.js';
-import { formatDistance, distanceUnitLabel } from './format.js';
+import { formatDistance, distanceWord, formatWhole, count } from './format.js';
 
 export function createRidersScreen(ctx, nav) {
   const { profiles, sound, sensor, music } = ctx;
@@ -71,9 +71,9 @@ export function createRidersScreen(ctx, nav) {
       el('section', { class: 'panel setting-group' },
         el('h2', { class: 'setting-group-title' }, `${active.avatar} ${active.name}`),
         el('p', { class: 'setting-text' },
-          `${active.stats.ridesCompleted} ${active.stats.ridesCompleted === 1 ? 'ride' : 'rides'} · `
-          + `${formatDistance(active.stats.totalDistanceM, units)} ${distanceUnitLabel(units)} · `
-          + `best score ${Math.round(topScore(active)).toLocaleString('en-US')} · ${Object.keys(active.passport).length} stamps`),
+          `${count(active.stats.ridesCompleted, 'ride')} · `
+          + `${formatDistance(active.stats.totalDistanceM, units)} ${distanceWord(units)} · `
+          + `best score ${formatWhole(topScore(active))} · ${Object.keys(active.passport).length} stamps`),
         el('div', { class: 'setting', role: 'group', 'aria-label': 'Picture' },
           el('div', { class: 'setting-words' }, el('span', { class: 'setting-label' }, 'Picture')),
           el('div', { class: 'setting-choices' }, avatars)),

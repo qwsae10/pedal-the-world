@@ -1,7 +1,7 @@
 import { test, assertEqual, assertClose } from './harness.js';
 import {
   formatSpeed, formatDistance, formatDuration, speedFromMps, mpsFromSpeed,
-  speedUnitLabel, distanceUnitLabel,
+  speedUnitLabel, distanceUnitLabel, count, distanceWord, formatWhole,
 } from '../src/ui/format.js';
 
 test('format: speed km/h and mph', () => {
@@ -28,4 +28,9 @@ test('format: duration', () => {
   assertEqual(formatDuration(0), '0:00');
   assertEqual(formatDuration(65000), '1:05');
   assertEqual(formatDuration(3725000), '1:02:05');
+});
+
+test('format: words that follow a number', () => {
+  assertEqual([count(1, 'ride'), count(0, 'ride'), count(2, 'country', 'countries')], ['1 ride', '0 rides', '2 countries']);
+  assertEqual([formatWhole(12479.6), distanceWord('mi'), distanceWord('km')], ['12,480', 'miles', 'km']);
 });

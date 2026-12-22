@@ -24,7 +24,7 @@ export function formatSpeed(mps, units) {
 }
 
 /** Metres to km or miles as a number. */
-export function distanceFromM(m, units) {
+function distanceFromM(m, units) {
   return m / (isMiles(units) ? M_PER_MILE : 1000);
 }
 
@@ -43,3 +43,12 @@ export function formatDuration(ms) {
   const pad = (n) => String(n).padStart(2, '0');
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
+
+/** The distance unit in words: "1.00 miles", "3 km". */
+export const distanceWord = (units) => (isMiles(units) ? 'miles' : 'km');
+
+/** "1 ride", "3 rides". */
+export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** A whole number with commas: "12,480". */
+export const formatWhole = (n) => Math.round(n).toLocaleString('en-US');

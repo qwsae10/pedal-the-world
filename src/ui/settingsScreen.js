@@ -29,9 +29,8 @@ export function createSettingsScreen(ctx, nav) {
     const settings = profile.settings;
     const rows = (defs) => defs.map((d) => createSettingRow(d, settings, (v) => pick(d, v)));
     const section = (title, ...children) => el('section', { class: 'panel setting-group' }, el('h2', { class: 'setting-group-title' }, title), ...children.flat());
-    const shown = SETTINGS.filter((d) => !d.soon);
-    const basics = shown.filter((d) => !d.advanced);
-    const advanced = shown.filter((d) => d.advanced);
+    const basics = SETTINGS.filter((d) => !d.advanced);
+    const advanced = SETTINGS.filter((d) => d.advanced);
 
     const moreBtn = el('button', {
       type: 'button', class: `btn more-btn ${showMore ? 'is-open' : ''}`.trim(), 'aria-expanded': String(showMore),
@@ -56,10 +55,6 @@ export function createSettingsScreen(ctx, nav) {
       el('div', { class: 'link-row' }, moreBtn),
       showMore && section('The ride', rows(advanced.filter((d) => d.group === 'General'))),
       showMore && section('Difficulty', rows(advanced.filter((d) => d.group !== 'General'))),
-      showMore && music.available && section('Music credits',
-        el('ul', { class: 'credits' }, music.tracks.map((t) => el('li', {},
-          el('span', { class: 'setting-label' }, `${t.title} · ${t.artist}`),
-          el('span', { class: 'setting-text' }, t.credit || 'Public domain (CC0)'))))),
       showMore && section('This app',
         el('p', { class: 'setting-text' }, `Version ${updater.version() || 'unknown'}. New versions arrive by themselves when the main menu is open.`),
         el('div', { class: 'btn-row' }, button('Check for an update now', async () => { if (!(await updater.check({ force: true }))) render(); }))),

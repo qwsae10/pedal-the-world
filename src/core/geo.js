@@ -30,7 +30,7 @@ export function normalizeDeg(d) {
 
 /** Signed smallest difference to - from, in -180..180. Negative means left. */
 export function angleDiff(from, to) {
-  return ((to - from + 540) % 360) - 180;
+  return normalizeDeg(to - from + 180) - 180;
 }
 
 /** Ray casting on one linear ring of [lng, lat] pairs. */

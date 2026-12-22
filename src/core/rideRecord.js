@@ -17,6 +17,7 @@ export const MIN_RIDE_M = 100;
  * @property {import('../contracts.js').LegResult[]} results
  * @property {Array<{index: number, ms: number}>} splits   completed miles or kilometres
  * @property {'mi'|'km'} splitUnit
+ * @property {import('./profiles.js').Profile['learning']} [learning]  what the tutor learned
  */
 
 /**
@@ -69,6 +70,8 @@ export function recordRide(profile, ride, countries, atMs) {
     passport: p.passport,
   }, countries, atMs);
   p.badges = badged.badges;
+
+  if (ride.learning) p.learning = ride.learning;
 
   p.rides.push({
     at: atMs,

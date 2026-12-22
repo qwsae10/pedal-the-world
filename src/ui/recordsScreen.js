@@ -1,10 +1,9 @@
 // Records: the rider's bests, totals, the last few weeks and recent rides.
 import { el, button } from './dom.js';
 import { icon } from './icons.js';
-import { formatDistance, formatDuration, distanceUnitLabel } from './format.js';
+import { formatDistance, formatDuration, formatWhole, distanceUnitLabel } from './format.js';
 import { weekHistory } from '../core/weeklyGoal.js';
 
-const num = (n) => Math.round(n).toLocaleString('en-US');
 const dayLabel = (ms) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const shortDate = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
@@ -19,7 +18,7 @@ export function createRecordsScreen(ctx, nav) {
 
   const scores = config.RIDE_LENGTHS_MIN.map((min) => {
     const best = p.bests.highScores[String(min)];
-    return tile(best ? num(best) : '–', min > 0 ? `${min} minute ride` : 'No-limit ride', 'best score');
+    return tile(best ? formatWhole(best) : '–', min > 0 ? `${min} minute ride` : 'No-limit ride');
   });
   const fastest = p.bests.fastestSplitMs;
   const bests = [
@@ -48,7 +47,7 @@ export function createRecordsScreen(ctx, nav) {
     return el('li', { class: 'ride-row' },
       el('div', { class: 'ride-main' },
         el('span', { class: 'ride-date' }, dayLabel(r.at)),
-        el('span', { class: 'ride-score' }, `${num(r.score)} pts`)),
+        el('span', { class: 'ride-score' }, `${formatWhole(r.score)} points`)),
       el('div', { class: 'ride-detail' },
         `${r.minutes > 0 ? `${r.minutes} min` : 'No limit'} · ${formatDistance(r.distanceM, units)} ${distanceUnitLabel(units)} in ${formatDuration(r.elapsedMs)}`
         + ` · ${r.right} of ${r.total} right · streak ${r.bestStreak}`),

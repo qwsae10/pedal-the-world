@@ -35,6 +35,25 @@ function toPano(data) {
   };
 }
 
+const ANSWER_WITHIN_MS = 10000;
+
+/**
+ * Asks Street View. null = it has nothing there. Rejects if it did not answer,
+ * which means the connection is down and asking again later may work.
+ */
+async function ask(service, request) {
+  let timer = 0;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Street View did not answer.')), ANSWER_WITHIN_MS); });
+  try {
+    return toPano((await Promise.race([service.getPanorama(request), late])).data);
+  } catch (e) {
+    if (e && e.code === 'ZERO_RESULTS') return null;
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * @param {typeof google.maps} maps
  * @returns {PanoProvider}
@@ -44,6 +63,7 @@ export function createGooglePanoProvider(maps) {
   /** @type {Map<string, Pano>} */
   const cache = new Map();
   const remember = (pano) => {
+    if (!pano) return null;
     cache.set(pano.id, pano);
     if (cache.size > 300) cache.delete(cache.keys().next().value);
     return pano;
@@ -51,27 +71,16 @@ export function createGooglePanoProvider(maps) {
 
   return {
     async getPano(id) {
-      if (cache.has(id)) return cache.get(id);
-      try {
-        const res = await service.getPanorama({ pano: id });
-        return remember(toPano(res.data));
-      } catch {
-        return null;
-      }
+      return cache.get(id) || remember(await ask(service, { pano: id }));
     },
     async findNear(point, radiusM) {
-      try {
-        const res = await service.getPanorama({
-          location: point,
-          radius: radiusM,
-          // Official Google imagery only: user photospheres have no road links.
-          sources: [maps.StreetViewSource.GOOGLE],
-          preference: maps.StreetViewPreference.NEAREST,
-        });
-        return remember(toPano(res.data));
-      } catch {
-        return null;
-      }
+      return remember(await ask(service, {
+        location: point,
+        radius: radiusM,
+        // Only Google's own pictures, and only outdoors: visitors' photos have no roads to ride.
+        sources: [maps.StreetViewSource.GOOGLE, maps.StreetViewSource.OUTDOOR],
+        preference: maps.StreetViewPreference.NEAREST,
+      }));
     },
   };
 }

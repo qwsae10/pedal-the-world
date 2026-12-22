@@ -7,6 +7,7 @@ export function createSound({ volume = 0.5, muted: startMuted = false } = {}) {
   let ctx = null;
   let master = null;
   let muted = !!startMuted;
+  let pitch = 1;
 
   function ensure() {
     if (!ctx) {
@@ -31,8 +32,8 @@ export function createSound({ volume = 0.5, muted: startMuted = false } = {}) {
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, at);
-    if (slideTo > 0) osc.frequency.exponentialRampToValueAtTime(slideTo, at + dur);
+    osc.frequency.setValueAtTime(freq * pitch, at);
+    if (slideTo > 0) osc.frequency.exponentialRampToValueAtTime(slideTo * pitch, at + dur);
     env.gain.setValueAtTime(0.0001, at);
     env.gain.exponentialRampToValueAtTime(gain, at + 0.012);
     env.gain.exponentialRampToValueAtTime(0.0001, at + dur);
@@ -68,34 +69,45 @@ export function createSound({ volume = 0.5, muted: startMuted = false } = {}) {
 
   const run = (notes, at, step, opts) => notes.forEach((f, i) => tone(f, at + i * step, opts.dur || 0.22, opts));
 
-  // Notes: C5 523, E5 659, G5 784, A5 880, C6 1047, E6 1319.
+  // Written in C and moved to the key of the music playing (setKey).
+  // Notes: G4 392, C5 523, E5 659, G5 784, C6 1047, E6 1319, G6 1568, C7 2093.
+  const bell = (f, t, gain = 0.22, dur = 0.9) => { tone(f, t, dur, { gain }); tone(f * 3, t, dur * 0.4, { gain: gain * 0.18 }); };
   const sounds = {
-    /** A right answer: three bright notes going up. */
-    correct: (t) => run([659.25, 880, 1318.5], t, 0.09, { type: 'triangle', dur: 0.3 }),
-    /** A wrong answer: two soft notes going down. Gentle, never a buzzer. */
-    wrong: (t) => { tone(233, t, 0.28, { gain: 0.28, slideTo: 196 }); tone(175, t + 0.16, 0.36, { gain: 0.28, slideTo: 147 }); },
-    /** A wrong choice falls off the board. */
+    /** A right answer: a bright run up to a ringing chord. */
+    correct: (t) => { run([523.25, 659.25, 783.99], t, 0.08, { type: 'triangle', dur: 0.25, gain: 0.26 }); bell(1046.5, t + 0.24, 0.26); bell(1318.5, t + 0.24, 0.16); },
+    /** Not this one: a soft question, never a buzzer. */
+    wrong: (t) => { bell(523.25, t, 0.2, 0.4); bell(440, t + 0.14, 0.2, 0.6); },
+    /** The answer after a miss: gentle and still friendly. */
+    reveal: (t) => { bell(392, t, 0.2, 0.6); bell(523.25, t + 0.12, 0.2, 0.6); bell(659.25, t + 0.24, 0.16, 0.9); },
+    /** A clue. */
+    clue: (t) => { bell(1046.5, t, 0.2); bell(1568, t + 0.1, 0.16); },
+    /** A setting changed. */
     drop: (t) => tone(540, t, 0.1, { type: 'triangle', gain: 0.16, slideTo: 380 }),
     /** She reached the flag. */
-    flag: (t) => run([783.99, 1046.5], t, 0.1, { dur: 0.26, gain: 0.26 }),
-    /** A streak multiplier kicks in. */
-    streak: (t) => run([523.25, 659.25, 783.99, 1046.5, 1318.5], t, 0.06, { type: 'triangle', dur: 0.2, gain: 0.24 }),
+    flag: (t) => run([783.99, 1046.5, 1318.5], t, 0.09, { dur: 0.3, gain: 0.24 }),
+    /** A right answer that makes the streak worth more. */
+    streak: (t) => { run([523.25, 659.25, 783.99, 1046.5, 1318.5], t, 0.07, { type: 'triangle', dur: 0.24, gain: 0.24 }); bell(1568, t + 0.36, 0.22); },
     /** Flying to a new country. */
-    fly: (t) => rush(t, 0.7, 260, 2600),
+    fly: (t) => rush(t, 1.1, 220, 1800, 0.2),
     /** A mile or kilometre done. */
-    split: (t) => run([987.77, 1318.5], t, 0.08, { dur: 0.18, gain: 0.2 }),
-    /** A country stamped in the passport for the first time. */
-    stamp: (t) => { tone(196, t, 0.12, { type: 'triangle', gain: 0.35, slideTo: 98 }); run([1046.5, 1568], t + 0.12, 0.09, { dur: 0.3, gain: 0.22 }); },
+    split: (t) => { bell(783.99, t, 0.18); bell(1046.5, t + 0.1, 0.18); },
+    /** A country stamped in the passport for the first time: the stamp lands, then a fanfare. */
+    stamp: (t) => {
+      run([523.25, 659.25, 783.99], t, 0.08, { type: 'triangle', dur: 0.25, gain: 0.26 });
+      bell(1046.5, t + 0.24, 0.26);
+      tone(196, t + 0.6, 0.14, { type: 'triangle', gain: 0.45, slideTo: 80 });
+      run([1046.5, 1318.5, 1568, 2093], t + 0.72, 0.07, { dur: 0.4, gain: 0.18 });
+    },
     /** A sprint is starting. */
-    sprint: (t) => run([440, 440, 880], t, 0.16, { type: 'square', dur: 0.12, gain: 0.12 }),
+    sprint: (t) => run([392, 392, 783.99], t, 0.16, { type: 'triangle', dur: 0.14, gain: 0.26 }),
     /** A sprint won. */
-    sprintWon: (t) => run([659.25, 783.99, 1046.5, 1318.5, 1568], t, 0.07, { type: 'triangle', dur: 0.22, gain: 0.24 }),
+    sprintWon: (t) => run([659.25, 783.99, 1046.5, 1318.5, 1568], t, 0.07, { type: 'triangle', dur: 0.24, gain: 0.24 }),
     /** The clock has run out: this is the last one. */
-    lastOne: (t) => run([880, 880], t, 0.18, { dur: 0.14, gain: 0.22 }),
+    lastOne: (t) => { bell(783.99, t, 0.2, 0.5); bell(783.99, t + 0.22, 0.2, 0.7); },
     /** The ride is over. */
-    finish: (t) => run([523.25, 659.25, 783.99, 1046.5], t, 0.13, { type: 'triangle', dur: 0.4 }),
+    finish: (t) => { run([392, 523.25, 659.25, 783.99], t, 0.13, { type: 'triangle', dur: 0.4, gain: 0.26 }); for (const f of [523.25, 659.25, 1046.5]) bell(f, t + 0.52, 0.18, 1.6); },
     /** A new high score, after the finish. */
-    record: (t) => run([1046.5, 1318.5, 1568, 2093], t + 0.6, 0.08, { dur: 0.35, gain: 0.22 }),
+    record: (t) => run([1046.5, 1318.5, 1568, 2093], t + 1, 0.09, { dur: 0.4, gain: 0.2 }),
   };
 
   return {
@@ -108,7 +120,8 @@ export function createSound({ volume = 0.5, muted: startMuted = false } = {}) {
       if (!c) return;
       try { sounds[name](c.currentTime + 0.01); } catch (e) { /* a sound must never break the ride */ }
     },
-    get muted() { return muted; },
+    /** semitones: how far the music's key is from C. */
+    setKey(semitones) { pitch = 2 ** (semitones / 12); },
     setMuted(v) {
       muted = !!v;
     },

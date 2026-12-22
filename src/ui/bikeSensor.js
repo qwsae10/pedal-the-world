@@ -7,8 +7,6 @@
 // moving between screens.
 import { createSpeedEstimator, BLE } from '../core/speed/bleParsers.js';
 
-const EMIT_MS = 250;   // how often the speed source reports while a ride is on
-
 /**
  * @param {{metresPerCrankRev?: number}} [opts]  used when the sensor only counts pedal turns
  */
@@ -24,8 +22,6 @@ export function createBikeSensor({ metresPerCrankRev } = {}) {
   let deviceName = '';
   const devices = new Map();
   const changeListeners = new Set();
-  const speedListeners = new Set();
-  let timer = 0;
   let webDevice = null;
   let backHandler = null;
   let logged = 0;
@@ -105,26 +101,12 @@ export function createBikeSensor({ metresPerCrankRev } = {}) {
     }
   }
 
-  const speedSource = {
-    start() {
-      if (timer) return;
-      const tick = () => { const v = estimator.read(performance.now()).speedMps; for (const l of [...speedListeners]) l(v); };
-      tick();
-      timer = setInterval(tick, EMIT_MS);
-    },
-    stop() {
-      clearInterval(timer);
-      timer = 0;
-      for (const l of [...speedListeners]) l(0);
-    },
-    onSpeed(listener) { speedListeners.add(listener); return () => speedListeners.delete(listener); },
-  };
-
   return {
     kind,
-    /** A SpeedSource (src/contracts.js) fed by the sensor. */
-    speedSource,
     isConnected: () => state === 'connected',
+    /** A sensor is known here, though it may be asleep: the app looks for it until it wakes. */
+    isPaired: () => deviceName !== '' && (kind === 'app' || state === 'connecting' || state === 'connected'),
+    speedMps: () => estimator.read(performance.now()).speedMps,
     getState() {
       return { state, message, deviceName, devices: [...devices.values()], reading: estimator.read(performance.now()) };
     },
@@ -142,6 +124,7 @@ export function createBikeSensor({ metresPerCrankRev } = {}) {
       bridge.connect(id);
     },
     disconnect() {
+      deviceName = '';
       if (bridge) bridge.disconnect();
       else if (webDevice && webDevice.gatt.connected) { setState('idle'); webDevice.gatt.disconnect(); }
     },
