@@ -100,3 +100,11 @@ test('record: what it returns survives being saved and loaded', () => {
   assertEqual(loaded.rides[0].splitsMs, [400000, 380000, 395000]);
   assert(loaded.badges['rides-1'] === 5000);
 });
+
+test('record: every point counts towards her traveller level, and finished journeys are news', () => {
+  const first = recordRide(blank(), ride({ score: 700, results: ['AU', 'NZ', 'ID'].map((c) => leg(c, true)) }), countries, 1);
+  assertEqual([first.news.points, first.news.journeys], [{ before: 0, after: 700, isNewLevel: false }, []]);
+  const second = recordRide(first.profile, ride({ score: 200, results: [leg('PH', true)] }), countries, 2);
+  assertEqual(second.news.points, { before: 700, after: 900, isNewLevel: true });
+  assertEqual(second.news.journeys.map((j) => j.id), ['south-seas']);
+});

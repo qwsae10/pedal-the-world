@@ -3,6 +3,11 @@
 // of what is new, for the summary screen to celebrate.
 import { addRideToPassport, addNewBadges } from './passport.js';
 import { isNewBest } from './splits.js';
+import { journeysFinished } from './journeys.js';
+import { travellerLevel } from './traveller.js';
+
+/** How often she has guessed each country right, as the journeys want it. */
+export const timesRight = (passport) => (code) => (passport[code] ? passport[code].count : 0);
 
 /** Rides shorter than this are not kept: starting and stopping at once is not a ride. */
 export const MIN_RIDE_M = 100;
@@ -28,6 +33,8 @@ export const MIN_RIDE_M = 100;
  * @property {Array<{id: string, name: string, text: string}>} newBadges
  * @property {{index: number, ms: number}|null} bestSplit   her fastest mile or kilometre ever, if this ride set it
  * @property {boolean} isBestStreak
+ * @property {Array<{id: string, icon: string, name: string}>} journeys   journeys this ride finished
+ * @property {{before: number, after: number, isNewLevel: boolean}} points   every point she has scored, up to this ride and with it
  */
 
 /**
@@ -46,6 +53,7 @@ export function recordRide(profile, ride, countries, atMs) {
 
   p.stats.totalDistanceM += ride.distanceM;
   p.stats.totalTimeMs += ride.elapsedMs;
+  p.stats.totalPoints += ride.score;
   p.stats.ridesCompleted += 1;
   p.stats.countriesVisited = [...new Set([...p.stats.countriesVisited, ...results.map((r) => r.answer.code)])];
 
@@ -88,7 +96,14 @@ export function recordRide(profile, ride, countries, atMs) {
 
   return {
     profile: p,
-    news: { isNewHighScore, previousHighScore, newStamps: stamped.newStamps, newBadges: badged.newBadges, bestSplit, isBestStreak },
+    news: {
+      isNewHighScore, previousHighScore, newStamps: stamped.newStamps, newBadges: badged.newBadges, bestSplit, isBestStreak,
+      journeys: journeysFinished(timesRight(profile.passport), timesRight(p.passport)),
+      points: {
+        before: profile.stats.totalPoints, after: p.stats.totalPoints,
+        isNewLevel: travellerLevel(p.stats.totalPoints).number > travellerLevel(profile.stats.totalPoints).number,
+      },
+    },
   };
 }
 

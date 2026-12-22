@@ -216,3 +216,11 @@ test('profiles: a store that throws is survived', () => {
   assert(ps.setSetting('units', 'km'));
   assertEqual(ps.settings().units, 'km', 'works in memory for this visit');
 });
+
+test('profiles: points from before they were counted come from the rides kept', () => {
+  const store = memStore();
+  store.setItem(SAVE_KEY, JSON.stringify({ version: 2, activeId: 'p1', profiles: [{ id: 'p1', stats: { ridesCompleted: 2 }, rides: [{ at: 1, score: 1200 }, { at: 2, score: 900 }] }] }));
+  assertEqual(createProfileStore(store).active().stats.totalPoints, 2100);
+  store.setItem(SAVE_KEY, JSON.stringify({ version: 2, activeId: 'p1', profiles: [{ id: 'p1', stats: { totalPoints: 50 }, rides: [{ at: 1, score: 1200 }] }] }));
+  assertEqual(createProfileStore(store).active().stats.totalPoints, 50);
+});

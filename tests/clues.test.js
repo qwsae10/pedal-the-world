@@ -32,12 +32,14 @@ test('clues: none names its own country, people, language or towns', () => {
   }
 });
 
-test('clues: two for each stop, the more telling one last, and not always the same two', () => {
+test('clues: two along the road, the more telling one last, and the third to be earned', () => {
   const rng = mulberry32(3);
   const seen = new Set();
   for (let i = 0; i < 50; i++) {
-    const given = cluesFor({ code: 'IS' }, rng).map((c) => clues.IS.indexOf(c.text));
+    const dealt = cluesFor({ code: 'IS' }, rng);
+    const given = dealt.posts.map((c) => clues.IS.indexOf(c.text));
     assert(given.length === 2 && given[0] >= 0 && given[0] < given[1], `${given}`);
+    assertEqual([...given, clues.IS.indexOf(dealt.bonus.text)].sort(), [0, 1, 2]);
     seen.add(`${given}`);
   }
   assertEqual(seen.size, 3);

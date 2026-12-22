@@ -2,8 +2,10 @@
 // a country and ends in a question: which country is this? On the way she
 // passes posts: each one gives a clue and takes a wrong choice away, and a right
 // answer is worth a little less. A wrong answer usually gets a second try, for
-// half the points. After the answer she flies on to a new country or stays a while.
-// A timed ride ends when the clock runs out and the leg in hand is answered.
+// half the points. After the answer she flies on, anywhere or to a country of
+// her chosen journey, or stays a while. Now and then a stop is golden and its
+// points count double; the last country of a timed ride always is. The ride ends
+// when the clock runs out and the leg in hand is answered, or after an encore.
 //
 // Pure logic: the UI feeds it the distance pedalled and the riding time, and
 // drives the ride engine from the phases it reports.
@@ -14,19 +16,21 @@ import * as defaults from '../config.js';
 
 /**
  * @param {Object} deps
- * @param {{drop: (o: {excludeCodes?: string[]}) => Promise<import('../contracts.js').Drop>}} deps.dropper
+ * @param {{drop: (o: {excludeCodes?: string[], among?: string[]}) => Promise<import('../contracts.js').Drop>}} deps.dropper
  * @param {ReturnType<import('./countries.js').createCountryIndex>} deps.countries
  * @param {() => number} deps.rng
  * @param {number} [deps.rideMinutes]  length of the ride; 0 or missing = no limit
  * @param {() => {optionDifficulty: string, tries: number, fits?: (code: string) => boolean}} [deps.rules]
  *   how hard the next question is (src/core/tutor.js); asked at the start of every leg
- * @param {(country: Country) => string[]} [deps.cluesFor]  in the order the posts give them
+ * @param {(country: Country) => {posts: Array, bonus: *}} [deps.cluesFor]
+ *   posts: in the order the light bulbs give them. bonus: one more, for giveClue
+ * @param {boolean} [deps.welcomeGold]  the first stop is golden (her first ride of the day)
  * @param {object} [deps.config] overrides for the World Tour constants in src/config.js
  * @returns {import('../contracts.js').TourGame}
  */
 export function createTourGame({
   dropper, countries, rng, rideMinutes = 0, config = {},
-  rules = () => ({ optionDifficulty: 'normal', tries: 1 }), cluesFor = () => [],
+  rules = () => ({ optionDifficulty: 'normal', tries: 1 }), cluesFor = () => ({ posts: [], bonus: null }), welcomeGold = false,
 }) {
   const cfg = {
     LEG_LENGTH_M: defaults.LEG_LENGTH_M,
@@ -36,6 +40,8 @@ export function createTourGame({
     POINTS_PER_EXTRA_CHOICE: defaults.POINTS_PER_EXTRA_CHOICE,
     STREAK_MULTIPLIERS: defaults.STREAK_MULTIPLIERS,
     DISTANCE_POINT_M: defaults.DISTANCE_POINT_M,
+    GOLDEN_CHANCE: defaults.GOLDEN_CHANCE,
+    GOLDEN_MULTIPLIER: defaults.GOLDEN_MULTIPLIER,
     ...config,
   };
   const choicesEnd = Math.max(2, Math.floor(cfg.CHOICES_END));
@@ -51,7 +57,13 @@ export function createTourGame({
   let starting = false;
   let next = null;             // the next place, being found or already found
   let legRules = rules();
-  let clues = [];              // every clue for this country; the posts passed so far decide how many show
+  let clues = { posts: [], bonus: null };   // every clue for this country
+  let given = [];              // the clues she has so far, in the order she got them
+  let postsGiven = 0;
+  let picked = null;           // the ticket she chose: {among, journey}, or null for anywhere
+  let golden = null;           // why this stop counts double: 'luck', 'welcome', 'finale' or null
+  let lastGolden = false;
+  let hadFinale = false;
   let struck = [];             // wrong picks for the question in hand
 
   let phase = 'travelling';
@@ -88,7 +100,11 @@ export function createTourGame({
   /** What a right answer would score now, streak included. */
   function pointsNow() {
     const raw = cfg.POINTS_BASE + cfg.POINTS_PER_EXTRA_CHOICE * (choicesLeft() - choicesEnd);
-    return Math.round((struck.length ? raw / 2 : raw) * multiplierFor(streak + 1));
+    return Math.round((struck.length ? raw / 2 : raw) * multiplierFor(streak + 1) * (golden ? cfg.GOLDEN_MULTIPLIER : 1));
+  }
+  /** Hands over the clue of every post she has passed. */
+  function passPosts() {
+    for (const now = Math.min(postsPassed(), clues.posts.length); postsGiven < now; postsGiven++) given.push(clues.posts[postsGiven]);
   }
 
   /** Finds the next place once, however many times it is asked for. */
@@ -102,6 +118,31 @@ export function createTourGame({
     }
     return next;
   }
+  /** She knows which journey she is on, so at least two wrong choices come from it too. */
+  function addNeighbours(region) {
+    const here = (c) => region.includes(c.code);
+    const spare = region.filter((code) => !options.some((c) => c.code === code));
+    for (let missing = 3 - options.filter(here).length; missing > 0 && spare.length; missing--) {
+      const strangers = options.filter((c) => !here(c));
+      if (!strangers.length) return;
+      const out = strangers[Math.floor(rng() * strangers.length)];
+      const [code] = spare.splice(Math.floor(rng() * spare.length), 1);
+      options[options.indexOf(out)] = countries.getCountry(code);
+    }
+  }
+  /** The next place for this leg: where her ticket leads, or anywhere. */
+  async function findForLeg() {
+    if (picked) {
+      const d = await dropper.drop({ excludeCodes: used, among: picked.among });
+      // The place found earlier is kept for the flight after, unless it is this same country.
+      const waiting = next;
+      if (waiting) waiting.then((w) => { if (w.country.code === d.country.code && next === waiting) next = null; }, () => {});
+      return d;
+    }
+    const d = await findNext();
+    next = null;
+    return d;
+  }
 
   /** @returns {TourState} */
   function snapshot() {
@@ -113,7 +154,9 @@ export function createTourGame({
       legLengthM: cfg.LEG_LENGTH_M,
       legProgressM,
       choices: onLeg ? choices() : [],
-      clues: onLeg ? clues.slice(0, postsPassed()) : [],
+      clues: onLeg ? given.slice() : [],
+      golden: onLeg ? golden : null,
+      journey: onLeg && picked ? picked.journey : null,
       struck: onLeg ? struck.slice() : [],
       place: revealed && drop ? drop.place || '' : '',
       pointsNow: phase === 'riding' || phase === 'question' ? pointsNow() : 0,
@@ -133,6 +176,7 @@ export function createTourGame({
       rideLengthMs,
       remainingMs: rideLengthMs === null ? null : Math.max(0, rideLengthMs - elapsedMs),
       timeUp: timeUp(),
+      finaleDone: hadFinale,
       results: results.slice(),
     };
   }
@@ -161,22 +205,27 @@ export function createTourGame({
       if (phase !== 'travelling' || starting) throw new Error('Cannot start a leg now');
       starting = true;
       try {
-        const d = await findNext();
-        next = null;
+        const d = await findForLeg();
         if (phase !== 'travelling') return null;
         drop = d;
         used.push(d.country.code);
         legRules = rules();
         options = countries.pickOptions(d.country, choicesStart, rng, legRules.optionDifficulty, legRules.fits);
+        if (picked) addNeighbours(picked.region);
         clues = cluesFor(d.country);
+        given = [];
+        postsGiven = 0;
         struck = [];
+        legIndex++;
+        golden = legIndex === 0 ? (welcomeGold ? 'welcome' : null) : !lastGolden && rng() < cfg.GOLDEN_CHANCE ? 'luck' : null;
+        lastGolden = !!golden;
         const wrong = options.filter((c) => c.code !== d.country.code);
         for (let i = wrong.length - 1; i > 0; i--) {
           const j = Math.floor(rng() * (i + 1));
           [wrong[i], wrong[j]] = [wrong[j], wrong[i]];
         }
-        dropOrder = wrong;
-        legIndex++;
+        const near = (c) => (picked && picked.region.includes(c.code) ? 1 : 0);
+        dropOrder = wrong.sort((a, b) => near(a) - near(b));   // on a journey, its own countries stay to the end
         legBaseM = pedalledM;
         legProgressM = 0;
         guess = null;
@@ -203,6 +252,11 @@ export function createTourGame({
         if (timeUp()) phase = 'finished';
       } else {
         legProgressM = Math.min(cfg.LEG_LENGTH_M, Math.max(0, pedalledM - legBaseM));
+        passPosts();
+        if (timeUp() && !hadFinale) {
+          hadFinale = true;
+          golden = golden || 'finale';
+        }
         if (legProgressM >= cfg.LEG_LENGTH_M) phase = 'question';
       }
       emit();
@@ -258,10 +312,17 @@ export function createTourGame({
       return true;
     },
 
-    /** On to a new country (call startLeg next), or to the end if the clock has run out. */
-    flyOn() {
+    /**
+     * On to a new country (call startLeg next), or to the end if the clock has run out.
+     * @param {Object} [o]
+     * @param {{journey: string, among: string[], region: string[]}} [o.ticket]
+     *   a journey she chose: one of the `among` countries comes next. region: all of the journey's countries.
+     * @param {boolean} [o.encore]   one more country, though the clock has run out
+     */
+    flyOn({ ticket = null, encore = false } = {}) {
       if (phase !== 'reveal' && phase !== 'staying') return false;
-      phase = timeUp() ? 'finished' : 'travelling';
+      phase = timeUp() && !encore ? 'finished' : 'travelling';
+      picked = ticket;
       drop = null;
       options = [];
       dropOrder = [];
@@ -269,7 +330,15 @@ export function createTourGame({
       return true;
     },
 
-    /** Extra points from outside the questions (a sprint won). */
+    /** One more clue, earned by pedalling. @returns {boolean} false if she has had them all */
+    giveClue() {
+      if (phase !== 'riding' || !clues.bonus || given.includes(clues.bonus)) return false;
+      given.push(clues.bonus);
+      emit();
+      return true;
+    },
+
+    /** Extra points from outside the questions (a journey finished, a sprint won). */
     addBonus(points) {
       if (phase === 'finished' || !(points > 0)) return false;
       bonusPoints += Math.round(points);

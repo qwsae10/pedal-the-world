@@ -67,47 +67,70 @@ export function createSound({ volume = 0.5, muted: startMuted = false } = {}) {
     src.stop(at + dur + 0.03);
   }
 
-  const run = (notes, at, step, opts) => notes.forEach((f, i) => tone(f, at + i * step, opts.dur || 0.22, opts));
+  /** An electric piano note: a warm body, and a metallic edge that fades first. */
+  function key(freq, at, { dur = 1.4, gain = 0.16 } = {}) {
+    const f = freq * pitch;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.exponentialRampToValueAtTime(gain, at + 0.008);
+    env.gain.exponentialRampToValueAtTime(gain * 0.35, at + dur * 0.3);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    env.connect(master);
+    const body = ctx.createOscillator();
+    const edge = ctx.createOscillator();
+    const depth = ctx.createGain();
+    body.frequency.value = f;
+    edge.frequency.value = f * 2;
+    depth.gain.setValueAtTime(f * 1.3, at);
+    depth.gain.exponentialRampToValueAtTime(f * 0.08, at + dur * 0.35);
+    edge.connect(depth);
+    depth.connect(body.frequency);
+    body.connect(env);
+    for (const o of [body, edge]) { o.start(at); o.stop(at + dur + 0.03); }
+  }
+  /** A chord, rolled from the bottom up. */
+  const chord = (notes, at, { roll = 0.035, dur = 1.6, gain = 0.13 } = {}) => notes.forEach((f, i) => key(f, at + i * roll, { dur, gain }));
+  const thump = (at) => tone(150, at, 0.16, { type: 'triangle', gain: 0.45, slideTo: 55 });
 
   // Written in C and moved to the key of the music playing (setKey).
-  // Notes: G4 392, C5 523, E5 659, G5 784, C6 1047, E6 1319, G6 1568, C7 2093.
-  const bell = (f, t, gain = 0.22, dur = 0.9) => { tone(f, t, dur, { gain }); tone(f * 3, t, dur * 0.4, { gain: gain * 0.18 }); };
+  const [G3, A3, C4, D4, E4, F4, G4, A4, B4, C5, D5, E5, G5, A5, C6] = [196, 220, 261.63, 293.66, 329.63, 349.23, 392, 440, 493.88, 523.25, 587.33, 659.25, 783.99, 880, 1046.5];
   const sounds = {
-    /** A right answer: a bright run up to a ringing chord. */
-    correct: (t) => { run([523.25, 659.25, 783.99], t, 0.08, { type: 'triangle', dur: 0.25, gain: 0.26 }); bell(1046.5, t + 0.24, 0.26); bell(1318.5, t + 0.24, 0.16); },
+    /** A right answer. */
+    correct: (t) => chord([C4, E4, G4, B4, D5], t),
     /** Not this one: a soft question, never a buzzer. */
-    wrong: (t) => { bell(523.25, t, 0.2, 0.4); bell(440, t + 0.14, 0.2, 0.6); },
+    wrong: (t) => { key(D4, t, { dur: 0.6 }); key(A3, t + 0.16, { dur: 0.9 }); },
     /** The answer after a miss: gentle and still friendly. */
-    reveal: (t) => { bell(392, t, 0.2, 0.6); bell(523.25, t + 0.12, 0.2, 0.6); bell(659.25, t + 0.24, 0.16, 0.9); },
+    reveal: (t) => chord([A3, C4, E4, G4], t, { roll: 0.09, gain: 0.11 }),
     /** A clue. */
-    clue: (t) => { bell(1046.5, t, 0.2); bell(1568, t + 0.1, 0.16); },
+    clue: (t) => { key(G4, t, { dur: 0.7, gain: 0.14 }); key(D5, t + 0.11, { dur: 1.1, gain: 0.14 }); },
     /** A setting changed. */
-    drop: (t) => tone(540, t, 0.1, { type: 'triangle', gain: 0.16, slideTo: 380 }),
+    drop: (t) => key(E4, t, { dur: 0.4 }),
     /** She reached the flag. */
-    flag: (t) => run([783.99, 1046.5, 1318.5], t, 0.09, { dur: 0.3, gain: 0.24 }),
+    flag: (t) => { key(E4, t, { dur: 0.5 }); key(G4, t + 0.13, { dur: 0.5 }); key(C5, t + 0.26, { dur: 1.2 }); },
     /** A right answer that makes the streak worth more. */
-    streak: (t) => { run([523.25, 659.25, 783.99, 1046.5, 1318.5], t, 0.07, { type: 'triangle', dur: 0.24, gain: 0.24 }); bell(1568, t + 0.36, 0.22); },
+    streak: (t) => { chord([C4, E4, G4, B4, D5], t); chord([F4, A4, C5, E5, G5], t + 0.34, { gain: 0.14 }); },
     /** Flying to a new country. */
-    fly: (t) => rush(t, 1.1, 220, 1800, 0.2),
+    fly: (t) => rush(t, 1.3, 180, 1400, 0.16),
     /** A mile or kilometre done. */
-    split: (t) => { bell(783.99, t, 0.18); bell(1046.5, t + 0.1, 0.18); },
-    /** A country stamped in the passport for the first time: the stamp lands, then a fanfare. */
-    stamp: (t) => {
-      run([523.25, 659.25, 783.99], t, 0.08, { type: 'triangle', dur: 0.25, gain: 0.26 });
-      bell(1046.5, t + 0.24, 0.26);
-      tone(196, t + 0.6, 0.14, { type: 'triangle', gain: 0.45, slideTo: 80 });
-      run([1046.5, 1318.5, 1568, 2093], t + 0.72, 0.07, { dur: 0.4, gain: 0.18 });
-    },
+    split: (t) => { key(C5, t, { dur: 0.6, gain: 0.12 }); key(E5, t + 0.12, { dur: 1, gain: 0.12 }); },
+    /** A country stamped in the passport for the first time: the stamp lands on the chord. */
+    stamp: (t) => { chord([C4, E4, G4, B4, D5], t); thump(t + 0.6); chord([F4, A4, C5, E5, G5], t + 0.6, { roll: 0.02, gain: 0.14, dur: 2 }); },
+    /** The wind picks up behind her. */
+    tailwind: (t) => { rush(t, 1.6, 260, 2600, 0.2); chord([G3, D4, A4, B4], t + 0.25, { roll: 0.08, gain: 0.1 }); },
+    /** A golden stop. */
+    golden: (t) => { chord([A3, E4, G4, C5, D5], t, { roll: 0.1 }); key(A5, t + 0.62, { gain: 0.08, dur: 2 }); },
+    /** A whole journey stamped. */
+    journey: (t) => { chord([F4, A4, C5, E5], t, { dur: 0.9 }); chord([G4, B4, D5, F4 * 2], t + 0.42, { dur: 0.9 }); thump(t + 0.84); chord([C4, G4, B4, D5, E5, G5, C6], t + 0.84, { dur: 2.8 }); },
     /** A sprint is starting. */
-    sprint: (t) => run([392, 392, 783.99], t, 0.16, { type: 'triangle', dur: 0.14, gain: 0.26 }),
+    sprint: (t) => { for (const [f, i] of [[G4, 0], [G4, 1], [C5, 2]]) key(f, t + i * 0.18, { dur: 0.4 }); },
     /** A sprint won. */
-    sprintWon: (t) => run([659.25, 783.99, 1046.5, 1318.5, 1568], t, 0.07, { type: 'triangle', dur: 0.24, gain: 0.24 }),
+    sprintWon: (t) => chord([C4, E4, G4, B4, D5, G5], t, { roll: 0.05 }),
     /** The clock has run out: this is the last one. */
-    lastOne: (t) => { bell(783.99, t, 0.2, 0.5); bell(783.99, t + 0.22, 0.2, 0.7); },
+    lastOne: (t) => { key(G4, t, { dur: 0.8 }); key(E4, t + 0.3, { dur: 1.2 }); },
     /** The ride is over. */
-    finish: (t) => { run([392, 523.25, 659.25, 783.99], t, 0.13, { type: 'triangle', dur: 0.4, gain: 0.26 }); for (const f of [523.25, 659.25, 1046.5]) bell(f, t + 0.52, 0.18, 1.6); },
-    /** A new high score, after the finish. */
-    record: (t) => run([1046.5, 1318.5, 1568, 2093], t + 1, 0.09, { dur: 0.4, gain: 0.2 }),
+    finish: (t) => { chord([F4, A4, C5, E5], t, { dur: 1.2 }); chord([C4, E4, G4, B4, D5, G5], t + 0.55, { roll: 0.06, dur: 3 }); },
+    /** A new high score, or a new traveller level, after the finish. */
+    record: (t) => chord([C5, D5, E5, G5, C6], t + 1.5, { roll: 0.09, gain: 0.09, dur: 2 }),
   };
 
   return {

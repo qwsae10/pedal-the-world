@@ -21,7 +21,7 @@ const NAME_MAX = 16;
  * @property {number} createdAt
  * @property {boolean} seenHowTo  the how-to-play cards have been shown to this rider
  * @property {Object} settings    see src/core/settings.js
- * @property {{totalDistanceM: number, totalTimeMs: number, ridesCompleted: number, countriesVisited: string[]}} stats
+ * @property {{totalDistanceM: number, totalTimeMs: number, totalPoints: number, ridesCompleted: number, countriesVisited: string[]}} stats
  * @property {{highScores: Object<string, number>, bestStreak: number, fastestSplitMs: {mi: number|null, km: number|null}}} bests
  *   highScores is keyed by ride length in minutes ("10", "20", "30", "0" for no limit)
  * @property {Object<string, {firstAt: number, count: number}>} passport  see src/core/passport.js
@@ -56,7 +56,7 @@ function cleanName(name, fallback) {
 
 function blankRecords() {
   return {
-    stats: { totalDistanceM: 0, totalTimeMs: 0, ridesCompleted: 0, countriesVisited: [] },
+    stats: { totalDistanceM: 0, totalTimeMs: 0, totalPoints: 0, ridesCompleted: 0, countriesVisited: [] },
     bests: { highScores: {}, bestStreak: 0, fastestSplitMs: { mi: null, km: null } },
     passport: {},
     badges: {},
@@ -79,6 +79,7 @@ function cleanRide(r) {
 function cleanProfile(p, index) {
   const o = isObj(p) ? p : {};
   const stats = isObj(o.stats) ? o.stats : {};
+  const rides = (Array.isArray(o.rides) ? o.rides.map(cleanRide).filter(Boolean) : []).slice(-RIDES_KEPT);
   const bests = isObj(o.bests) ? o.bests : {};
   const fastest = isObj(bests.fastestSplitMs) ? bests.fastestSplitMs : {};
   const highScores = {};
@@ -105,6 +106,8 @@ function cleanProfile(p, index) {
     stats: {
       totalDistanceM: num(stats.totalDistanceM),
       totalTimeMs: num(stats.totalTimeMs),
+      // Kept since 22 December 2026. Before that, the rides she has kept say what she scored.
+      totalPoints: typeof stats.totalPoints === 'number' ? num(stats.totalPoints) : rides.reduce((sum, r) => sum + r.score, 0),
       ridesCompleted: Math.floor(num(stats.ridesCompleted)),
       countriesVisited: Array.isArray(stats.countriesVisited)
         ? [...new Set(stats.countriesVisited.filter((c) => typeof c === 'string'))] : [],
@@ -117,7 +120,7 @@ function cleanProfile(p, index) {
     passport,
     badges,
     learning: cleanLearning(o.learning),
-    rides: (Array.isArray(o.rides) ? o.rides.map(cleanRide).filter(Boolean) : []).slice(-RIDES_KEPT),
+    rides,
   };
 }
 

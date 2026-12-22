@@ -84,7 +84,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   let bestSplitMs = rider.bests.fastestSplitMs[units];
   const speed = createSpeedSource(ctx.sensor);
   const wake = createWakeLock();
-  const offTune = music.onTune((tune) => sound.setKey(tune.key));
+  const offTrack = music.onTrack((track) => sound.setKey(track.key));
 
   // What happens on this ride, kept on this device so the game can be improved from it.
   const log = rideLogs.start({
@@ -487,7 +487,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     } else if (st.phase === 'travelling') {
       note('fly', before.phase === 'staying' ? { from: 'stay' } : { after: secondsSince(phaseAt), tapped: flewByHand });
       sound.play('fly');
-      music.nextTune();
+      music.nextTrack();
       overlay.hide();
       flyToNext();
     } else if (st.phase === 'staying') {
@@ -566,7 +566,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       cancelAnimationFrame(barFrameId);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', keepRide);
-      for (const off of [offSpeed, offMode, offTune, offEngine, offGame]) off();
+      for (const off of [offSpeed, offMode, offTrack, offEngine, offGame]) off();
       sprint.destroy();
       card.destroy();
       speed.stop();

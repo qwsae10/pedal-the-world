@@ -1,13 +1,18 @@
-// What the light bulbs along the road say: two of the country's three pieces of
-// trivia, the more telling one last. Coming back to a country can bring a new one.
+// Clues: a country's three pieces of trivia (src/data/clues.js). The light bulbs
+// along the road give two, the more telling one last; the third is there to be
+// earned by pedalling. Coming back to a country can deal them differently.
 import clues from '../data/clues.js';
 
 /**
  * @param {{code: string}} country
  * @param {() => number} [rng]
- * @returns {Array<{icon: string, text: string}>} in the order they are given
+ * @returns {{posts: Array<{icon: string, text: string}>, bonus: {icon: string, text: string}}}
+ *   posts: in the order they are given
  */
 export function cluesFor({ code }, rng = Math.random) {
-  const leftOut = Math.floor(rng() * clues[code].length);
-  return clues[code].filter((text, i) => i !== leftOut).map((text) => ({ icon: '💡', text }));
+  const kept = Math.floor(rng() * clues[code].length);
+  return {
+    posts: clues[code].filter((text, i) => i !== kept).map((text) => ({ icon: '💡', text })),
+    bonus: { icon: '💨', text: clues[code][kept] },
+  };
 }

@@ -5,6 +5,7 @@ import './tour.test.js';
 import './tutor.test.js';
 import './clues.test.js';
 import './nextGoal.test.js';
+import './journeys.test.js';
 import './rideMeter.test.js';
 import './profiles.test.js';
 import './rideRecord.test.js';

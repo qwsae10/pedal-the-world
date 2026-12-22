@@ -34,12 +34,14 @@ export function createDropper({ provider, countries, places, rng, weigh = () => 
 
   return {
     /**
-     * @param {{excludeCodes?: string[], code?: string}} [o]  code: somewhere else in this one country
+     * @param {{excludeCodes?: string[], among?: string[], code?: string}} [o]
+     *   among: only these countries, if any are left. code: somewhere else in this one country
      * @returns {Promise<Drop>}  rejects if nothing was found, or the internet is down
      */
-    async drop({ excludeCodes = [], code = null } = {}) {
+    async drop({ excludeCodes = [], among = null, code = null } = {}) {
       const left = countries.playableCodes.filter((c) => places[c] && !excludeCodes.includes(c));
-      const codes = code ? [code] : left;
+      const wanted = among ? left.filter((c) => among.includes(c)) : left;
+      const codes = code ? [code] : wanted.length ? wanted : left;
       if (!codes.length) throw new Error('No countries left to visit');
       for (let tries = 0; tries < DROP_MAX_ATTEMPTS;) {
         const here = pickCountry(codes);
