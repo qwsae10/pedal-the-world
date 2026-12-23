@@ -34,7 +34,10 @@ src/core/countries.js       country lookup and answer options
 src/core/dropper.js         picks the next country and a place in it to ride
 src/core/tourGame.js        World Tour: legs, clues, questions, second tries and score
 src/core/tutor.js           keeps the questions at the right level for each rider
-src/core/clues.js           what the light bulbs on the road bar say
+src/core/clues.js           what the light bulbs on the road bar say, and the clue the tailwind brings
+src/core/journeys.js        journeys: progress, which two to offer next, which are finished
+src/core/tailwind.js        the bar that pedalling fills, measured against her own usual pace
+src/core/traveller.js       traveller levels from every point she has scored
 src/core/rideMeter.js       distance and the ride clock, which run whenever she pedals
 src/core/rideKeeper.js      saves the ride in progress, so switching the bike off loses nothing
 src/core/nextGoal.js        the one thing worth coming back for
@@ -44,7 +47,9 @@ src/core/rideRecord.js      what a finished ride adds to a rider's profile
 src/core/rideLog.js         what happened on each ride, moment by moment, kept on the device
 src/core/flyOn.js           the wait before the next country, filled by time and pedalling
 src/data/places.js          towns and sights a leg can start in, each tried on Street View (tools/check-places.cjs)
-src/data/facts.js           greetings, languages and facts for the clues and postcards
+src/data/facts.js           greetings, languages and a fact for each country's postcard
+src/data/clues.js           three pieces of trivia for each country
+src/data/journeys.js        the 17 journeys the countries belong to
 src/core/splits.js          mile or kilometre split times
 src/core/passport.js        country stamps and badges
 src/core/weeklyGoal.js      rides this week against the weekly goal
@@ -62,6 +67,8 @@ src/ui/roadBar.js           the road bar: past the clues to the flag, which is t
 src/ui/rideScreen.js        the ride: joins the engine, the meter, the game and the picture
 src/ui/flight.js            the plane between countries, hiding the loading
 src/ui/clueCard.js          a clue or other short news over the road
+src/ui/tailwindMeter.js     the tailwind bar under the ride numbers
+src/ui/levelBar.js          her traveller level and the way to the next one
 src/ui/pauseMenu.js         the pause menu
 src/ui/sprintPanel.js       sprint zones on screen (optional)
 src/ui/speed.js             where speed comes from: the sensor, or the test pedals
@@ -73,9 +80,10 @@ src/ui/settingRow.js        one setting as a row of choices (Settings and the pa
 src/ui/tourOverlay.js       the question, the postcard with the answer, and the end of the ride
 src/ui/worldMap.js          the world map: her stamps, and the route of the trip
 src/ui/sound.js             sound effects made in code
-src/ui/music.js             music in three layers that follows the pedalling (tools/make_music.py)
+src/ui/music.js             recorded tracks that open up as she pedals (tools/prepare_music.py)
 src/ui/recordsScreen.js     bests, totals, weeks and recent rides
-src/ui/passportScreen.js    country stamps and badges
+src/ui/passportScreen.js    stamps by journey, shapes of the countries still to find, badges
+src/ui/silhouette.js        a country's shape, small and plain
 src/ui/bikeSensor.js        the Bluetooth pedal sensor (Android bridge or Web Bluetooth)
 src/ui/sensorPanel.js       "Bike sensor" in Settings
 src/ui/scenery.js           the picture behind the main menu
@@ -87,7 +95,8 @@ tests/*.test.js             pure-logic tests
 tests/harness.js            tiny test runner (works in jsc and in a browser)
 tests/index.html            runs all tests in a browser
 tools/check-places.cjs      tries every place on live Street View
-tools/make_music.py         composes the ride music
+tools/prepare_music.py      makes the recorded ride music the same loudness and size
+tools/make_music.py         composed the earlier tunes in assets/music/tunes/, unused now
 tools/pretend-rider.cjs     plays whole rides in a browser and saves pictures and a report
 lab/                        ride style lab: the app's ride styles side by side on a
                             fixed road, for tuning (open lab/, or lab/?test=1 for

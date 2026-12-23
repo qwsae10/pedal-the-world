@@ -3,8 +3,8 @@ import { el, button, clear } from './dom.js';
 
 const CARDS = [
   { icon: '🌍', title: 'You could be anywhere', text: 'You land on a road somewhere in the world. Pedal, look around, and work out which country it is.' },
-  { icon: '💡', title: 'Pedal for clues', text: 'Every light bulb you ride past gives you a clue. At the flag, pick your country. Know it already? Tap "I know it!" for more points.' },
-  { icon: '📮', title: 'Collect the world', text: 'Every country you get right goes in your passport. Then you fly on to the next one.' },
+  { icon: '💡', title: 'Pedal for clues', text: 'Every light bulb on the road is a clue, and pedalling builds a tailwind that brings one more. At the flag, pick your country. Know it already? Tap "I know it!" for more points.' },
+  { icon: '🎫', title: 'Choose where to fly', text: 'Every country you get right is a stamp in your passport. Then pick a journey to finish, or let the plane surprise you.' },
 ];
 
 /** @param {() => void} onDone  called when she has been through the cards */

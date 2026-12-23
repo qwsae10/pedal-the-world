@@ -1,5 +1,8 @@
-// The one thing worth coming back for: whichever goal she is closest to.
+// The one thing worth coming back for: whichever goal she is closest to. Her
+// traveller level is not one of them, because its bar is always next to this line.
 import { passportSummary } from './passport.js';
+import { journeyProgress } from './journeys.js';
+import { timesRight } from './rideRecord.js';
 
 const M_PER_MILE = 1609.344;
 const STAMPS = [10, 25];
@@ -13,7 +16,7 @@ const plural = (n, one, many = `${one}s`) => `${n} more ${n === 1 ? one : many}`
  * @param {import('./profiles.js').Profile} profile
  * @param {Object} countries       the country index
  * @param {{rides: number, goal: number, met: boolean, remaining: number}} week   src/core/weeklyGoal.js
- * @returns {string}  e.g. "2 more countries for your 10-stamp badge"
+ * @returns {string}  e.g. "1 more stamp to finish Spice Route"
  */
 export function nextGoal(profile, countries, week) {
   const { collected, total } = passportSummary(profile.passport, countries);
@@ -21,6 +24,8 @@ export function nextGoal(profile, countries, week) {
   const rides = profile.stats.ridesCompleted;
   const goals = [];   // {left: roughly how many rides away, text}
   if (!week.met) goals.push({ left: week.remaining, text: `${plural(week.remaining, 'ride')} to reach your goal this week` });
+  const nearest = journeyProgress(timesRight(profile.passport)).filter((j) => j.have > 0 && j.left.length > 0).sort((a, b) => a.left.length - b.left.length)[0];
+  if (nearest) goals.push({ left: nearest.left.length / 3, text: `${plural(nearest.left.length, nearest.gold ? 'gold stamp' : 'stamp')} to finish ${nearest.journey.name}` });
   const stamps = above([...STAMPS, Math.ceil(total / 2), total], collected);
   if (stamps) goals.push({ left: (stamps - collected) / 4, text: `${plural(stamps - collected, 'new country', 'new countries')} for your ${stamps}-stamp badge` });
   const far = above(MILES, miles);

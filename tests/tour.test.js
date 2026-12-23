@@ -7,7 +7,7 @@ const countries = createCountryIndex(data);
 const CONFIG = {
   LEG_LENGTH_M: 300, CHOICES_START: 6, CHOICES_END: 3,
   POINTS_BASE: 100, POINTS_PER_EXTRA_CHOICE: 50,
-  STREAK_MULTIPLIERS: [[5, 2], [3, 1.5]], DISTANCE_POINT_M: 10,
+  STREAK_MULTIPLIERS: [[5, 2], [3, 1.5]], DISTANCE_POINT_M: 10, GOLDEN_CHANCE: 0,
 };
 
 /** Drops the rider in the given countries, in order, and records what was excluded. */
@@ -16,9 +16,9 @@ function fakeDropper(codes) {
   const calls = [];
   return {
     calls,
-    async drop({ excludeCodes = [] } = {}) {
+    async drop({ excludeCodes = [], among = null } = {}) {
       calls.push(excludeCodes.slice());
-      const country = countries.getCountry(codes[i++ % codes.length]);
+      const country = countries.getCountry(among ? among[0] : codes[i++ % codes.length]);
       return { pano: { id: `p-${country.code}`, lat: 0, lng: 0, links: [{ id: 'n', heading: 0 }] }, country };
     },
   };
@@ -294,7 +294,7 @@ test('tour: bonus points add to the score until the ride is over', async () => {
 });
 
 test('tour: each post gives a clue, and the question keeps them', async () => {
-  const { game } = newGame({ deps: { cluesFor: (c) => [`one ${c.code}`, `two ${c.code}`] } });
+  const { game } = newGame({ deps: { cluesFor: (c) => ({ posts: [`one ${c.code}`, `two ${c.code}`], bonus: `three ${c.code}` }) } });
   await game.startLeg();
   const at = (m) => { game.update({ pedalledM: m, elapsedMs: m }); return game.getState().clues; };
   assertEqual(at(99), []);
@@ -354,4 +354,89 @@ test('tour: when a road runs out she carries on in the same country', async () =
   assertEqual(await game.moveOn(), null, 'not during a question');
   answer(game, 'FR', true);
   assertEqual(game.getState().place, 'Nice');
+});
+
+test('tour: a clue earned by pedalling comes on top of the ones along the road, once', async () => {
+  const { game } = newGame({ deps: { cluesFor: () => ({ posts: ['one', 'two'], bonus: 'three' }) } });
+  await game.startLeg();
+  game.update({ pedalledM: 110, elapsedMs: 1000 });
+  assert(game.giveClue());
+  assert(!game.giveClue(), 'there is only one');
+  game.update({ pedalledM: 300, elapsedMs: 3000 });
+  assertEqual(game.getState().clues, ['one', 'three', 'two']);
+  assert(!game.giveClue(), 'not during a question');
+});
+
+test('tour: a golden stop counts double, and there are never two running', async () => {
+  const { game } = newGame({ config: { GOLDEN_CHANCE: 1 } });
+  const golden = [];
+  let points = 0;
+  for (const code of ['FR', 'JP', 'BR', 'KE']) {
+    await game.startLeg();
+    golden.push(game.getState().golden);
+    game.update({ pedalledM: game.getState().pedalledM + 300, elapsedMs: 0 });
+    points = game.getState().pointsNow;
+    answer(game, code, false);
+    game.flyOn();
+  }
+  assertEqual(golden, [null, 'luck', null, 'luck']);
+  assertEqual(points, 200);
+});
+
+test('tour: the first ride of the day starts golden', async () => {
+  const { game } = newGame({ deps: { welcomeGold: true } });
+  await game.startLeg();
+  assertEqual([game.getState().golden, game.getState().pointsNow], ['welcome', 500]);
+});
+
+test('tour: the last country is golden, and she may add another that is not', async () => {
+  const { game } = newGame({ rideMinutes: 1 });
+  await game.startLeg();
+  game.update({ pedalledM: 100, elapsedMs: 59000 });
+  assertEqual([game.getState().golden, game.getState().finaleDone], [null, false]);
+  game.update({ pedalledM: 300, elapsedMs: 61000 });
+  assertEqual([game.getState().golden, game.getState().pointsNow], ['finale', 200]);
+  answer(game, 'FR', true);
+  assert(game.flyOn({ encore: true }));
+  await game.startLeg();
+  game.update({ pedalledM: 310, elapsedMs: 62000 });
+  assertEqual([game.getState().phase, game.getState().golden, game.getState().finaleDone], ['riding', null, true]);
+  game.guessNow();
+  answer(game, 'JP', true);
+  game.flyOn();
+  assertEqual(game.getState().phase, 'finished');
+});
+
+test('tour: when the clock ran out during a question, one more country is the golden one', async () => {
+  const { game } = newGame({ rideMinutes: 1 });
+  await game.startLeg();
+  game.update({ pedalledM: 300, elapsedMs: 59000 });
+  game.update({ pedalledM: 340, elapsedMs: 61000 });
+  answer(game, 'FR', true);
+  assertEqual([game.getState().timeUp, game.getState().finaleDone], [true, false]);
+  game.flyOn({ encore: true });
+  await game.startLeg();
+  game.update({ pedalledM: 350, elapsedMs: 62000 });
+  assertEqual(game.getState().golden, 'finale');
+});
+
+test('tour: a ticket leads to its journey, among neighbours, and keeps the place already found', async () => {
+  const region = ['IS', 'NO', 'SE', 'FI', 'DK'];
+  for (let i = 0; i < 8; i++) {
+    const { game } = newGame({ deps: { rng: mulberry32(i) } });
+    await game.startLeg();
+    game.guessNow();
+    assertEqual((await game.prepareLeg()).id, 'p-JP');
+    answer(game, 'FR', true);
+    game.flyOn({ ticket: { journey: 'northern-lights', among: ['SE', 'DK'], region } });
+    assertEqual((await game.startLeg()).country.code, 'SE');
+    assertEqual(game.getState().journey, 'northern-lights');
+    game.update({ pedalledM: 300, elapsedMs: 1 });
+    const left = game.getState().choices.map((c) => c.code);
+    assert(left.length === 3 && left.every((c) => region.includes(c)), `${left}`);
+    answer(game, 'SE', true);
+    game.flyOn();
+    assertEqual((await game.startLeg()).country.code, 'JP');
+    assertEqual(game.getState().journey, null);
+  }
 });

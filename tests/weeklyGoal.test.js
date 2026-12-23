@@ -1,5 +1,5 @@
 import { test, assert, assertEqual } from './harness.js';
-import { weekStartMs, weekProgress, weekStreak, weekHistory } from '../src/core/weeklyGoal.js';
+import { weekStartMs, weekProgress, weekStreak, weekHistory, rodeToday } from '../src/core/weeklyGoal.js';
 
 // Date.UTC is machine-independent, so it is safe for building fixtures.
 const H = 3600000;
@@ -139,4 +139,10 @@ test('weekly: a bad "now" throws, bad options fall back to defaults', () => {
   const p = weekProgress([MON + H], MON + D, 1, { tzOffsetMin: NaN, weekStartsOn: 'x' });
   assertEqual([p.weekStartMs, p.rides], [MON, 1], 'UTC, Monday weeks');
   assertEqual(weekProgress([MON + H], MON + D, 1).weekStartMs, MON, 'opts omitted');
+});
+
+test('today: goes by the rider\'s own midnight', () => {
+  const late = Date.UTC(2026, 11, 22, 23, 30);
+  const early = Date.UTC(2026, 11, 23, 0, 30);
+  assertEqual([rodeToday([late], early), rodeToday([late], early, { tzOffsetMin: -480 }), rodeToday([], early)], [false, true, false]);
 });

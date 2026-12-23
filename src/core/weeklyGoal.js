@@ -162,3 +162,9 @@ export function weekHistory(rideTimes, nowMs, goal, weeks, opts = {}) {
   }
   return out;
 }
+
+/** Whether any of these rides ended on the rider's own calendar day today. */
+export function rodeToday(rideTimesMs, nowMs, { tzOffsetMin } = {}) {
+  const day = (ms) => Math.floor((ms + cleanOffset(tzOffsetMin) * 60000) / DAY_MS);
+  return rideTimesMs.some((t) => day(t) === day(nowMs));
+}

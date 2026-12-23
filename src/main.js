@@ -56,7 +56,7 @@ async function boot() {
       rideLogs: createRideLogStore(store),
       sound: createSound({ volume: config.SOUND_VOLUME, muted: !profiles.settings().sound }),
       sensor: createBikeSensor({ metresPerCrankRev: profiles.settings().gearM }),
-      music: createMusic({ tunes: config.TUNES, level: profiles.settings().music }),
+      music: createMusic({ tracks: config.MUSIC_TRACKS, level: profiles.settings().music }),
       updater,
       config,
     });

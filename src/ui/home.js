@@ -3,12 +3,14 @@
 import { el } from './dom.js';
 import { formatDistance, formatWhole, distanceWord, count } from './format.js';
 import { topScore } from '../core/rideRecord.js';
-import { weekProgress } from '../core/weeklyGoal.js';
+import { weekProgress, rodeToday } from '../core/weeklyGoal.js';
 import { passportSummary } from '../core/passport.js';
 import { nextGoal } from '../core/nextGoal.js';
 import { createHowTo } from './howTo.js';
 import { createScenery } from './scenery.js';
 import { createWorldMap } from './worldMap.js';
+import { createLevelBar } from './levelBar.js';
+import { travellerLevel } from '../core/traveller.js';
 import { icon } from './icons.js';
 
 const lengthLabel = (min) => (min > 0 ? `${min} min` : 'No limit');
@@ -21,9 +23,14 @@ export function createHomeScreen(ctx, nav) {
   const isNew = stats.ridesCompleted === 0;
   let minutes = settings.rideMinutes;
 
+  const now = Date.now();
+  const tzOffsetMin = -new Date(now).getTimezoneOffset();
+  const rideTimes = profile.rides.map((r) => r.at);
+
   // ---- ride: one big button, and how long for ----
   const start = el('button', { type: 'button', class: 'btn primary start-btn', onclick: () => { sound.unlock(); nav.ride(minutes); } },
-    el('span', { class: 'start-title' }, 'Start riding'));
+    el('span', { class: 'start-title' }, 'Start riding'),
+    !isNew && !rodeToday(rideTimes, now, { tzOffsetMin }) && el('span', { class: 'start-sub' }, '🌟 First stop today is worth double'));
   const chips = config.RIDE_LENGTHS_MIN.map((min) => el('button', {
     type: 'button', class: 'btn choice', 'data-min': String(min),
     onclick: () => { minutes = min; profiles.setSetting('rideMinutes', min); renderLength(); },
@@ -38,8 +45,7 @@ export function createHomeScreen(ctx, nav) {
   renderLength();
 
   // ---- this week ----
-  const now = Date.now();
-  const week = weekProgress(profile.rides.map((r) => r.at), now, settings.weeklyGoal, { tzOffsetMin: -new Date(now).getTimezoneOffset() });
+  const week = weekProgress(rideTimes, now, settings.weeklyGoal, { tzOffsetMin });
   const dots = Array.from({ length: Math.max(week.goal, week.rides) }, (_, i) => el('i', { class: i < week.rides ? 'is-done' : '' }));
   const weekEl = el('div', { class: 'week', role: 'status' },
     el('span', { class: 'week-dots', 'aria-hidden': 'true' }, dots),
@@ -55,10 +61,11 @@ export function createHomeScreen(ctx, nav) {
       el('span', { class: 'world-count' }, `${pass.collected} of ${pass.total} countries`)),
     map.el);
   const best = topScore(profile);
-  const records = el('button', { type: 'button', class: 'btn records-card', onclick: nav.records },
-    icon('trophy'),
-    el('span', {}, best > 0 ? `Best score ${formatWhole(best)}` : 'Records'),
-    !isNew && el('span', { class: 'records-more' }, `${formatDistance(stats.totalDistanceM, units)} ${distanceWord(units)} in ${count(stats.ridesCompleted, 'ride')}`));
+  const records = el('button', { type: 'button', class: 'btn records-card', 'aria-label': 'Records', onclick: nav.records },
+    createLevelBar(stats.totalPoints),
+    !isNew && el('span', { class: 'records-more' },
+      el('span', {}, icon('trophy'), ` Best score ${formatWhole(best)}`),
+      el('span', {}, `${formatDistance(stats.totalDistanceM, units)} ${distanceWord(units)} in ${count(stats.ridesCompleted, 'ride')}`)));
 
   const howTo = createHowTo(() => profiles.updateActive((p) => { p.seenHowTo = true; return p; }));
   const riderBtn = el('button', { type: 'button', class: 'btn rider-chip', 'aria-label': `Rider: ${profile.name}. Tap to change.`, onclick: nav.riders },
@@ -66,7 +73,7 @@ export function createHomeScreen(ctx, nav) {
   const gearBtn = el('button', { type: 'button', class: 'btn icon-btn', 'aria-label': 'Settings', onclick: nav.settings }, icon('gear'));
 
   const root = el('div', { class: 'screen home' },
-    createScenery(),
+    createScenery(travellerLevel(stats.totalPoints).vehicle),
     el('div', { class: 'home-scroll' }, el('div', { class: 'home-inner' },
       el('div', { class: 'home-top' }, riderBtn, gearBtn),
       el('div', { class: 'home-main' },

@@ -20,22 +20,32 @@ export const CHOICES_END = 3;                // choices left at the milestone
 export const POINTS_BASE = 100;              // a right answer with CHOICES_END choices on the board
 export const POINTS_PER_EXTRA_CHOICE = 50;   // more for each choice above CHOICES_END still there
 export const STREAK_MULTIPLIERS = [[5, 2], [3, 1.5]];   // [right answers in a row, multiplier], highest first
+export const GOLDEN_CHANCE = 0.18;           // a stop after the first is golden this often, never two running
+export const GOLDEN_MULTIPLIER = 2;          // what a golden stop does to its points
+export const TAILWIND_FILL = 1.4;            // legs' worth of pedalling, at her usual pace, to fill the tailwind
+export const TAILWIND_POINTS = 50;           // what a tailwind gives when there is no clue left to give
+export const TAILWIND_MS = 14000;            // how long the music carries the lift
 export const DISTANCE_POINT_M = 10;          // one point for every this many metres pedalled
 export const SOUND_VOLUME = 0.5;             // sound effects, 0..1
 
-// Music for rides, written for this game by tools/make_music.py. Each tune is
-// three loops in assets/music/tunes/ that play together: NAME-base, NAME-beat and
-// NAME-tune. key: semitones from C, so the sound effects can match. The earlier tracks are still in assets/music/ (see CREDITS.md there).
-export const TUNES = [
-  { file: 'sunday-road', key: 7, title: 'Sunday Road' },
-  { file: 'island-breeze', key: 0, title: 'Island Breeze' },
-  { file: 'old-town-waltz', key: 5, title: 'Old Town Waltz' },
-  { file: 'coastline', key: -3, title: 'Coastline' },
-  { file: 'market-day', key: 2, title: 'Market Day' },
-  { file: 'evening-glow', key: 5, title: 'Evening Glow' },
+// Music for rides: recordings in assets/music/ride/, made ready by tools/prepare_music.py.
+// The makers let anyone use them; CC BY asks for the credit shown in Settings.
+// key: semitones from C, so the sound effects can match. Estimated by measuring, not by ear.
+// Earlier music is still in assets/music/, unused (see CREDITS.md there).
+export const MUSIC_TRACKS = [
+  { file: 'smooth-sailing', key: 5, title: 'Smooth Sailing', by: 'Jason Shaw', from: 'https://audionautix.com', licence: 'CC BY 4.0' },
+  { file: 'tropical-contact', key: 0, title: 'Tropical Contact', by: 'Jason Shaw', from: 'https://audionautix.com', licence: 'CC BY 4.0' },
+  { file: 'latin-house', key: -3, title: 'Latin House Bed', by: 'Jason Shaw', from: 'https://audionautix.com', licence: 'CC BY 4.0' },
+  { file: 'spanish-summer', key: -3, title: 'Spanish Summer', by: 'Jason Shaw', from: 'https://audionautix.com', licence: 'CC BY 4.0' },
+  { file: 'samba-isobel', key: 0, title: 'Samba Isobel', by: 'Kevin MacLeod', from: 'https://incompetech.com', licence: 'CC BY 4.0' },
+  { file: 'disco-lounge', key: 5, title: 'Disco Lounge', by: 'Kevin MacLeod', from: 'https://incompetech.com', licence: 'CC BY 4.0' },
+  { file: 'chill-wave', key: 0, title: 'Chill Wave', by: 'Kevin MacLeod', from: 'https://incompetech.com', licence: 'CC BY 4.0' },
+  { file: 'cuban-sandwich', key: 0, title: 'Cuban Sandwich', by: 'Kevin MacLeod', from: 'https://incompetech.com', licence: 'CC BY 4.0' },
+  { file: 'walking-away', key: -5, title: 'Walking Away', by: 'HoliznaCC0', from: 'https://freemusicarchive.org/music/holiznacc0', licence: 'CC0 1.0' },
+  { file: 'summer-break', key: 0, title: 'Summer Break', by: 'HoliznaCC0', from: 'https://freemusicarchive.org/music/holiznacc0', licence: 'CC0 1.0' },
 ];
-export const FLY_ON_COUNTDOWN_S = 14;        // after an answer, fly to a new country after this long
-export const FLY_ON_PEDAL_M = 110;           // pedalling fills the countdown too: this far would fill it by itself
+export const FLY_ON_COUNTDOWN_S = 24;        // after an answer, fly to a new country after this long
+export const FLY_ON_PEDAL_M = 220;           // pedalling fills the countdown too: this far would fill it by itself
 export const FLIGHT_MS = 1500;               // the plane crosses the screen for at least this long
 export const CLUE_MS = 11000;                // how long a clue stays up while she rides
 export const LOST_ROAD_M = 260;              // travelled this far without a new view: the road has run out

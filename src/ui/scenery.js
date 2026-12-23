@@ -34,10 +34,10 @@ const SVG = `
   <path d="M0 838 C300 800 520 850 800 842 C1100 832 1300 800 1600 836 L1600 900 L0 900 Z" fill="#12222f"/>
 </svg>`;
 
-/** @returns {HTMLElement} a full-screen backdrop; put content above it */
-export function createScenery() {
+/** @param {string} vehicle  an emoji that faces left @returns {HTMLElement} a full-screen backdrop; put content above it */
+export function createScenery(vehicle = '🚴') {
   const root = document.createElement('div');
   root.className = 'scenery';
-  root.innerHTML = `${SVG}<div class="sc-rider" aria-hidden="true"><span>🚴</span></div>`;
+  root.innerHTML = `${SVG}<div class="sc-rider" aria-hidden="true"><span>${vehicle}</span></div>`;
   return root;
 }

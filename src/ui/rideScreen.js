@@ -8,7 +8,10 @@ import { createTourGame } from '../core/tourGame.js';
 import { createTutor } from '../core/tutor.js';
 import { cluesFor } from '../core/clues.js';
 import { nextGoal } from '../core/nextGoal.js';
-import { weekProgress } from '../core/weeklyGoal.js';
+import { journeyOf, journeyProgress, offerJourneys, JOURNEY_BONUS, GOLD_COUNT } from '../core/journeys.js';
+import { travellerLevel } from '../core/traveller.js';
+import { createTailwind } from '../core/tailwind.js';
+import { weekProgress, rodeToday } from '../core/weeklyGoal.js';
 import { createFlyOn } from '../core/flyOn.js';
 import { createSplitTracker, splitLengthFor } from '../core/splits.js';
 import { formatDistance, formatDuration, formatWhole, distanceWord, count } from './format.js';
@@ -21,6 +24,7 @@ import { createSimulatorPanel } from './simulatorPanel.js';
 import { createTourOverlay } from './tourOverlay.js';
 import { createFlight } from './flight.js';
 import { createClueCard } from './clueCard.js';
+import { createTailwindMeter } from './tailwindMeter.js';
 import { createPauseMenu } from './pauseMenu.js';
 import { createSprintPanel } from './sprintPanel.js';
 import { createWakeLock } from './wakeLock.js';
@@ -35,6 +39,7 @@ const STALE_SPEED_MS = 1500;   // a source should emit at least four times a sec
 const KEEP_EVERY_MS = 10000;
 const RETRY_DROP_MS = 2500;
 const SLOW_PICTURE_MS = 6000;
+const NO_PICTURE_MS = 12000;   // Google is not giving this place's picture: try another one nearby
 const SLOW_TEXT = 'The internet is slow. Still trying…';
 const BRISK_MPS = 6;           // about 13 mph: the music is at its fullest from here up
 const ARROW_SVG = '<svg viewBox="0 0 24 24" width="52" height="52" aria-hidden="true" focusable="false"><path d="M12 3 L20 13 H14.5 V21 H9.5 V13 H4 Z" fill="currentColor"/></svg>';
@@ -77,14 +82,19 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   const tutor = createTutor({ learning: rider.learning, questions: settings.questions, facts, isStamped: (c) => !!rider.passport[c] });
   const dropper = createDropper({ provider, countries, places, rng: Math.random, weigh: tutor.weigh, isStale: tutor.isStale });
   const game = createTourGame({
-    dropper, countries, rng: Math.random, rideMinutes, rules: tutor.rules, cluesFor, config: { LEG_LENGTH_M: settings.legLengthM },
+    dropper, countries, rng: Math.random, rideMinutes, rules: tutor.rules, cluesFor,
+    welcomeGold: rider.rides.length > 0 && !rodeToday(rider.rides.map((r) => r.at), Date.now(), { tzOffsetMin: -new Date().getTimezoneOffset() }),
+    config: { LEG_LENGTH_M: settings.legLengthM },
   });
   const splits = createSplitTracker({ splitLengthM: splitLengthFor(units) });
-  const stamped = new Set(Object.keys(rider.passport));
+  const timesRight = Object.fromEntries(Object.entries(rider.passport).map(([code, s]) => [code, s.count]));   // this ride's right answers are added as they come
+  const countRight = (code) => timesRight[code] || 0;
+  const { totalDistanceM, totalTimeMs } = rider.stats;
+  const tailwind = createTailwind({ fillM: settings.legLengthM * config.TAILWIND_FILL, usualMps: totalTimeMs > 0 ? totalDistanceM / (totalTimeMs / 1000) : 0 });
   let bestSplitMs = rider.bests.fastestSplitMs[units];
   const speed = createSpeedSource(ctx.sensor);
   const wake = createWakeLock();
-  const offTune = music.onTune((tune) => sound.setKey(tune.key));
+  const offTrack = music.onTrack((track) => sound.setKey(track.key));
 
   // What happens on this ride, kept on this device so the game can be improved from it.
   const log = rideLogs.start({
@@ -107,7 +117,8 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       if (info) frameFill.style.transform = `scaleX(${Math.min(1, Math.max(0, info.frac)).toFixed(3)})`;
     },
   });
-  const roadBar = createRoadBar();
+  const windMeter = createTailwindMeter();
+  const roadBar = createRoadBar(travellerLevel(rider.stats.totalPoints).vehicle);
   roadBar.root.setAttribute('aria-label', 'Progress to the next question');
   const posts = config.CHOICES_START - config.CHOICES_END;
   roadBar.setPosts(Array.from({ length: posts - 1 }, (_, i) => (i + 1) / posts));   // the last one is the flag
@@ -133,7 +144,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   const overlay = createTourOverlay({
     units,
     onPick: (code) => game.submitGuess(code),
-    onFly: () => { flewByHand = true; game.flyOn(); },
+    onFly: (how = {}) => { flewByHand = true; flyOn(how); },
     onStay: () => game.stay(),
     onHome: () => nav.home(),
     onRideAgain: () => nav.ride(rideMinutes),
@@ -156,7 +167,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     },
   });
   const rideUi = el('div', { class: 'ride-ui' },
-    el('div', { class: 'topleft' }, hud.root), el('div', { class: 'topright' }, infoPanel, pauseBtn),
+    el('div', { class: 'topleft' }, hud.root, windMeter.root), el('div', { class: 'topright' }, infoPanel, pauseBtn),
     el('div', { class: 'topmid' }, sprint.root, card.root),
     turnsEl, hintEl, actionBtn, testPanel.root, frameBar, roadBar.root);
   const root = el('div', { class: 'screen ride' }, panoEl, rideUi, overlay.root, flight.root, pauseMenu.root);
@@ -174,7 +185,11 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   let zeroSince = performance.now();
   let countdown = 0;             // timer that flies her on after an answer
   let phaseAt = 0;               // when the question or its answer came up
-  let flewByHand = false;        // she tapped "Fly on" rather than letting it fill
+  let flewByHand = false;        // she tapped a button rather than letting it fill
+  let lastCall = false;          // the postcard on screen was the ride's last, so leaving it ends the ride
+  let boarding = null;           // the journey she chose for the next flight
+  let riddenM = 0;               // up to here the tailwind has been fed
+  let calmTimer = 0;             // drops the tailwind again
   let shownTurns = '';
   let shownInfo = '';
   let shownAction = '';
@@ -215,14 +230,17 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     let place = '';
     if (tour.phase === 'staying' && tour.answer) place = `${flagOf(tour.answer.code)} ${tour.answer.name}`;
     else if (tour.timeUp && tour.phase !== 'finished') place = 'Last country!';
+    else if (tour.golden) place = 'Golden stop: double points';
     else if (tour.legIndex >= 0) place = `Country ${tour.legIndex + 1}`;
-    const key = `${tour.score}|${streak}|${place}`;
+    const key = `${tour.score}|${streak}|${place}|${tour.golden}`;
     if (key === shownInfo) return;
     shownInfo = key;
     scoreLabel.textContent = formatWhole(tour.score);
     if (streak && streak !== streakLabel.textContent) bump(streakLabel);
     streakLabel.textContent = streak;
     placeLabel.textContent = place;
+    infoPanel.classList.toggle('is-golden', !!tour.golden);
+    roadBar.setGolden(!!tour.golden);
   }
   function renderAction() {
     const staying = tour.phase === 'staying';
@@ -238,7 +256,31 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   }
   function act() {
     if (!onRoad() || flying || paused) return;
-    if (tour.phase === 'staying') { flewByHand = true; game.flyOn(); } else game.guessNow();
+    if (tour.phase === 'staying') { flewByHand = true; flyOn(); } else game.guessNow();
+  }
+  /** Leaves for the next country: anywhere, or on a journey she picked. */
+  function flyOn({ offer = null, encore = false } = {}) {
+    boarding = offer && offer.journey;
+    // The clock may have run out while she read the postcard: the flight it offered still goes.
+    game.flyOn({ encore: encore || !lastCall, ticket: offer && { journey: offer.journey.id, among: offer.open, region: offer.journey.codes } });
+  }
+
+  // ---- the tailwind ----
+  function feedTailwind(pedalledM, v) {
+    const metres = pedalledM - riddenM;
+    riddenM = pedalledM;
+    if (!rolling() || !tailwind.ride(metres, v)) { windMeter.update(tailwind.level()); return; }
+    windMeter.update(tailwind.level());
+    windMeter.gust();
+    sound.play('tailwind');
+    music.setLift(true);
+    clearTimeout(calmTimer);
+    calmTimer = setTimeout(() => music.setLift(false), config.TAILWIND_MS);
+    const clue = game.giveClue();
+    note('tailwind', { clue });
+    if (clue) return;   // the clue card says so
+    game.addBonus(config.TAILWIND_POINTS);
+    card.show({ icon: '💨', title: 'Tailwind!', text: `+${config.TAILWIND_POINTS} points`, ms: 5000 });
   }
 
   /** One line in the middle of the road when she needs to know why nothing is moving. */
@@ -281,6 +323,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     music.setEnergy(v / BRISK_MPS);
     game.update(t);
     if (finished) return;
+    feedTailwind(t.pedalledM, v);
     sprint.update({ ...t, canSprint: rolling() });
     hud.update({ speedMps: v, distanceM: t.pedalledM, elapsedMs: timed ? Math.max(0, rideMinutes * 60000 - t.elapsedMs) : t.elapsedMs });
     renderHint();
@@ -320,8 +363,16 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   /** Resolves once the picture on screen is fit to look at. */
   async function untilSharp() {
     const from = performance.now();
+    let askedAt = from;
     while (!destroyed && !finished && !streetView.isSharp()) {
-      if (performance.now() - from > SLOW_PICTURE_MS) flight.trouble(SLOW_TEXT, () => game.finish());
+      const now = performance.now();
+      if (now - from > SLOW_PICTURE_MS) flight.trouble(SLOW_TEXT, () => game.finish());
+      if (now - askedAt > NO_PICTURE_MS) {
+        askedAt = now;
+        note('nopicture', { pano: road && road.pano ? road.pano.id : null });
+        const drop = await game.moveOn().catch(() => null);
+        if (drop && !destroyed && !finished) { tutor.visited(drop.place); startRoad(drop.pano); }
+      }
       await sleep(50);
     }
   }
@@ -334,7 +385,8 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     holdRoad(true);
     renderTurns();
     card.hide();
-    flight.show(tour.legIndex < 0 ? 'Taking off…' : 'Off to a new country…');
+    if (boarding) flight.show(`${boarding.icon} ${boarding.name}`, boarding.line);
+    else flight.show(tour.legIndex < 0 ? 'Taking off…' : 'Off to a new country…');
     for (let tries = 1; ; tries++) {
       let drop = null;
       try {
@@ -353,7 +405,7 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       await untilSharp();
       await sleep(Math.max(0, config.FLIGHT_MS - (performance.now() - from)));
       if (destroyed || finished) return;
-      note('road', { wait: secondsSince(from), country: drop.country.code, place: drop.place, pano: drop.pano.id });
+      note('road', { wait: secondsSince(from), country: drop.country.code, place: drop.place, pano: drop.pano.id, ...(tour.golden && { golden: tour.golden }) });
       break;
     }
     flying = false;
@@ -361,7 +413,18 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     zeroSince = speedNow() > 0.05 ? null : performance.now();
     if (onRoad() && !paused) holdRoad(false);
     flight.hide();
-    if (tour.legIndex === 0) card.show({ icon: '🌍', text: 'Which country is this? Clues are on the way.', ms: 7000 });
+    if (tour.golden) sayGolden();
+    else if (tour.legIndex === 0) card.show({ icon: '🌍', text: 'Which country is this? Clues are on the way.', ms: 7000 });
+  }
+
+  function sayGolden() {
+    const [title, text] = {
+      welcome: ['Welcome back!', 'Your first stop today is golden: double points.'],
+      luck: ['Golden stop!', 'Everything here is worth double.'],
+      finale: ['Your last country', 'Make it count: it is worth double.'],
+    }[tour.golden];
+    card.show({ icon: '🌟', title, text, ms: 7000, importance: 2 });
+    sound.play('golden');
   }
 
   /** The road ran out, or only goes round in circles: carry on somewhere else in the same country. */
@@ -395,13 +458,13 @@ export function createRideScreen(ctx, rideMinutes, nav) {
   }
   function startCountdown() {
     stopCountdown();
-    const flyOn = createFlyOn({ countdownS: config.FLY_ON_COUNTDOWN_S, pedalM: config.FLY_ON_PEDAL_M });
+    const wait = createFlyOn({ countdownS: config.FLY_ON_COUNTDOWN_S, pedalM: config.FLY_ON_PEDAL_M });
     let last = performance.now();
     countdown = setInterval(() => {
       const now = performance.now();
-      const f = flyOn.tick(paused ? 0 : now - last, speedNow());
+      const f = wait.tick(paused ? 0 : now - last, speedNow());
       last = now;
-      if (f.done) { stopCountdown(); game.flyOn(); } else overlay.setCountdown(f.frac);
+      if (f.done) { stopCountdown(); flyOn(); } else overlay.setCountdown(f.frac);
     }, 100);
   }
 
@@ -441,11 +504,12 @@ export function createRideScreen(ctx, rideMinutes, nav) {
     if (st.phase === 'riding' && before.phase === 'riding') {
       if (st.clues.length > before.clues.length) {
         const clue = st.clues[st.clues.length - 1];
-        card.show({ icon: clue.icon, title: 'Clue', text: clue.text, ms: config.CLUE_MS, importance: 2 });
-        sound.play('clue');
+        const byWind = clue.icon === '💨';
+        card.show({ icon: clue.icon, title: byWind ? 'Tailwind! A bonus clue' : 'Clue', text: clue.text, ms: config.CLUE_MS, importance: 2 });
+        if (!byWind) sound.play('clue');
         bump(actionBtn);
       }
-      if (st.timeUp && !before.timeUp) { card.show({ icon: '🏁', text: 'Time is up: this is your last country.' }); sound.play('lastOne'); }
+      if (st.golden && !before.golden && !flying) sayGolden();   // while flying, it is said on landing
     }
     if (st.phase === 'question' && before.phase === 'question' && st.struck.length > before.struck.length) {
       note('missed', { said: st.struck[st.struck.length - 1] });
@@ -476,18 +540,24 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       note('answer', { right: st.correct, tries: result.tries, was: code, said: st.guess.code, think: secondsSince(phaseAt), points: st.lastPoints });
       phaseAt = performance.now();
       flewByHand = false;
+      lastCall = st.timeUp;
       const remembered = st.correct && result.tries === 1 && tutor.wasMissed(code);
       tutor.learn({ ...result, early: result.legM < st.legLengthM });
-      const newStamp = st.correct && !stamped.has(code);
-      if (newStamp) stamped.add(code);
-      sound.play(!st.correct ? 'reveal' : newStamp ? 'stamp' : st.multiplier > before.multiplier ? 'streak' : 'correct');
-      overlay.showReveal(st, { newStamp, remembered });
+      if (st.correct) timesRight[code] = countRight(code) + 1;
+      const newStamp = st.correct && countRight(code) === 1;
+      const newGold = st.correct && countRight(code) === GOLD_COUNT;
+      const progress = journeyProgress(countRight).find((p) => p.journey === journeyOf(code));
+      const journeyDone = newStamp && progress.gold;
+      const offers = st.timeUp ? [] : offerJourneys({ timesRight: countRight, used: st.results.map((r) => r.answer.code), weigh: tutor.weigh, rng: Math.random });
+      sound.play(!st.correct ? 'reveal' : journeyDone ? 'journey' : newStamp || newGold ? 'stamp' : st.multiplier > before.multiplier ? 'streak' : 'correct');
+      overlay.showReveal(st, { newStamp, newGold, remembered, progress, finished: journeyDone, offers });
+      if (journeyDone) game.addBonus(JOURNEY_BONUS);
       keepRide();
       startCountdown();
     } else if (st.phase === 'travelling') {
-      note('fly', before.phase === 'staying' ? { from: 'stay' } : { after: secondsSince(phaseAt), tapped: flewByHand });
+      note('fly', { ...(before.phase === 'staying' ? { from: 'stay' } : { after: secondsSince(phaseAt), tapped: flewByHand }), ...(boarding && { ticket: boarding.id }) });
       sound.play('fly');
-      music.nextTune();
+      music.nextTrack();
       overlay.hide();
       flyToNext();
     } else if (st.phase === 'staying') {
@@ -563,10 +633,12 @@ export function createRideScreen(ctx, rideMinutes, nav) {
       clearInterval(ticker);
       clearInterval(keepTimer);
       stopCountdown();
+      clearTimeout(calmTimer);
+      music.setLift(false);
       cancelAnimationFrame(barFrameId);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', keepRide);
-      for (const off of [offSpeed, offMode, offTune, offEngine, offGame]) off();
+      for (const off of [offSpeed, offMode, offTrack, offEngine, offGame]) off();
       sprint.destroy();
       card.destroy();
       speed.stop();

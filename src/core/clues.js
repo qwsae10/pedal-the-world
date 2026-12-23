@@ -1,9 +1,18 @@
-// What the posts along the road say. The first clue helps, the second nearly tells.
-import facts from '../data/facts.js';
+// Clues: a country's three pieces of trivia (src/data/clues.js). The light bulbs
+// along the road give two, the more telling one last; the third is there to be
+// earned by pedalling. Coming back to a country can deal them differently.
+import clues from '../data/clues.js';
 
-/** @param {{code: string}} country @returns {Array<{icon: string, text: string}>} in the order they are given */
-export function cluesFor({ code }) {
-  const f = facts[code];
-  const speak = `${f.hello ? `“${f.hello}!” People` : 'People'} here speak ${f.speaks}${f.left ? ', and drive on the left' : ''}.`;
-  return [{ icon: '💬', text: speak }, { icon: '⭐', text: `Famous for ${f.famous}.` }];
+/**
+ * @param {{code: string}} country
+ * @param {() => number} [rng]
+ * @returns {{posts: Array<{icon: string, text: string}>, bonus: {icon: string, text: string}}}
+ *   posts: in the order they are given
+ */
+export function cluesFor({ code }, rng = Math.random) {
+  const kept = Math.floor(rng() * clues[code].length);
+  return {
+    posts: clues[code].filter((text, i) => i !== kept).map((text) => ({ icon: '💡', text })),
+    bonus: { icon: '💨', text: clues[code][kept] },
+  };
 }
